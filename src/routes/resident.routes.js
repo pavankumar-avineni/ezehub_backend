@@ -6,6 +6,8 @@ import prisma from '../config/database.js';
 import { successResponse, paginatedResponse, generateReceiptNumber } from '../utils/response.js';
 import { validate } from '../middleware/validate.js';
 import { requireFeature } from '../middleware/feature.js';
+import complaintConfigService from '../services/complaintConfig.service.js';
+import { CONFIG_CACHE_SECONDS } from '../config/complaints.js';
 import {
   residentCreateComplaintSchema,
   residentCreateVisitorSchema,
@@ -160,6 +162,15 @@ router.get('/rent/payments', async (req, res, next) => {
       include: { rentCharge: { select: { month: true, year: true, totalAmount: true } } },
     });
     successResponse(res, payments);
+  } catch (error) { next(error); }
+});
+
+// GET /resident/complaints/config - categories, priorities, statuses, rules and every label/message the screens use.
+// Registered before the other complaint routes so "config" is never read as a complaint id.
+router.get('/complaints/config', (req, res, next) => {
+  try {
+    res.set('Cache-Control', `private, max-age=${CONFIG_CACHE_SECONDS}`);
+    successResponse(res, complaintConfigService.build({ type: 'RESIDENT' }));
   } catch (error) { next(error); }
 });
 

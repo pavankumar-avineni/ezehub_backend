@@ -529,6 +529,7 @@ Fields: transactionId (required), paymentMethod (default: UPI), amount (optional
 
 | Method | Endpoint | Auth | Description |
 |--------|----------|------|-------------|
+| GET | `/resident/complaints/config` | Resident | Categories + sub-categories, priorities, statuses (`code`, `label`, `colorHex`), validation rules, rate-limit rules, idempotency rules, and all UI `labels` / `messages` (flat camelCase keys, e.g. `commentsHeaderLabel`, `commentInputPlaceholder`, `commentSendButton`, `commentsEmptyMessage`). Cacheable; compare `version` |
 | GET | `/resident/complaints` | Resident | Get own complaints |
 | POST | `/resident/complaints` | Resident | Submit a complaint |
 

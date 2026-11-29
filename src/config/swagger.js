@@ -689,6 +689,145 @@ const teamPaths = {
   },
 };
 
+// ─── Resident complaints: server-driven configuration ───────────────
+const rule = { type: 'object', properties: { name: { type: 'string', example: 'hourly' }, max: { type: 'integer', example: 5 }, windowSeconds: { type: 'integer', example: 3600 } } };
+const complaintConfigSchema = {
+  type: 'object',
+  properties: {
+    version: { type: 'string', description: 'Changes whenever anything in the config changes. Use it to know when to refresh your cached copy', example: '3f9c1a7b2d4e' },
+    cacheSeconds: { type: 'integer', example: 300 },
+    locale: { type: 'string', example: 'en' },
+    viewer: { type: 'object', properties: { type: { type: 'string', example: 'RESIDENT' } } },
+    categories: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', example: 'PLUMBING' }, label: { type: 'string', example: 'Plumbing' }, icon: { type: 'string' }, description: { type: 'string' },
+          defaultPriority: { type: 'string', enum: ['LOW', 'MEDIUM', 'HIGH', 'URGENT'] },
+          subCategories: { type: 'array', items: { type: 'object', properties: { id: { type: 'string', example: 'LEAKAGE' }, label: { type: 'string' }, defaultPriority: { type: 'string' } } } },
+        },
+      },
+    },
+    priorities: { type: 'array', items: { type: 'object', properties: { code: { type: 'string', example: 'HIGH' }, label: { type: 'string' }, colorHex: { type: 'string', example: '#F59E0B' }, selectable: { type: 'boolean' } } } },
+    statuses: { type: 'array', items: { type: 'object', properties: { code: { type: 'string', example: 'IN_PROGRESS' }, label: { type: 'string', example: 'In progress' }, colorHex: { type: 'string', example: '#6366F1' }, description: { type: 'string' }, isOpen: { type: 'boolean' }, isFinal: { type: 'boolean' } } } },
+    actions: { type: 'array', items: { type: 'object', properties: { code: { type: 'string', enum: ['CANCEL', 'COMMENT', 'ADD_ATTACHMENT', 'FEEDBACK', 'REOPEN'] }, label: { type: 'string' }, confirmMessage: { type: 'string' } } } },
+    validation: {
+      type: 'object',
+      description: 'Length and range rules the server enforces. Use them to validate forms before sending',
+      properties: {
+        title: { type: 'object', properties: { minLength: { type: 'integer', example: 5 }, maxLength: { type: 'integer', example: 120 } } },
+        description: { type: 'object', properties: { minLength: { type: 'integer', example: 10 }, maxLength: { type: 'integer', example: 2000 } } },
+        comment: { type: 'object', properties: { minLength: { type: 'integer' }, maxLength: { type: 'integer' } } },
+        cancelReason: { type: 'object' }, reopenReason: { type: 'object' },
+        rating: { type: 'object', properties: { min: { type: 'integer', example: 1 }, max: { type: 'integer', example: 5 } } },
+        review: { type: 'object' }, search: { type: 'object' }, pageSize: { type: 'object', properties: { default: { type: 'integer' }, max: { type: 'integer' } } },
+      },
+    },
+    attachments: {
+      type: 'object',
+      properties: {
+        uploadsEnabled: { type: 'boolean' }, maxFilesPerTicket: { type: 'integer' }, maxFilesPerComment: { type: 'integer' },
+        maxFileSizeBytes: { type: 'integer', example: 10485760 }, maxFileSizeLabel: { type: 'string', example: '10 MB' },
+        allowedMimeTypes: { type: 'array', items: { type: 'string' } }, allowedExtensions: { type: 'array', items: { type: 'string' } },
+        maxFileNameLength: { type: 'integer' }, uploadUrlTtlSeconds: { type: 'integer' }, signedUrlTtlSeconds: { type: 'integer' },
+      },
+    },
+    rateLimits: {
+      type: 'object',
+      description: 'Per-user limits. Going over one answers 429 with a Retry-After header. Every rule applies; the longest wait is reported',
+      properties: { createComplaint: { type: 'array', items: rule }, addComment: { type: 'array', items: rule }, presignAttachment: { type: 'array', items: rule } },
+    },
+    idempotency: { type: 'object', properties: { header: { type: 'string', example: 'Idempotency-Key' }, keyPattern: { type: 'string' }, ttlSeconds: { type: 'integer' }, requiredFor: { type: 'array', items: { type: 'string' } }, optionalFor: { type: 'array', items: { type: 'string' } } } },
+    duplicateDetection: { type: 'object', properties: { enabled: { type: 'boolean' }, forceCreateSupported: { type: 'boolean' } } },
+    cancel: { type: 'object', properties: { allowedStatuses: { type: 'array', items: { type: 'string' } }, requiresUnassigned: { type: 'boolean' } } },
+    feedback: { type: 'object', properties: { allowedStatuses: { type: 'array', items: { type: 'string' } } } },
+    reopen: { type: 'object', properties: { windowDays: { type: 'integer' }, maxReopens: { type: 'integer' }, allowedFromStatuses: { type: 'array', items: { type: 'string' } } } },
+    labels: {
+      type: 'object',
+      description: 'Every piece of text the complaint screens show, as flat camelCase keys',
+      additionalProperties: { type: 'string' },
+      properties: {
+        commentsHeaderLabel: { type: 'string', example: 'Comments' },
+        commentInputPlaceholder: { type: 'string', example: 'Write a reply...' },
+        commentSendButton: { type: 'string', example: 'Send' },
+        commentsEmptyMessage: { type: 'string', example: 'No replies yet' },
+      },
+    },
+    messages: {
+      type: 'object',
+      description: 'Success texts (complaintCreated, commentAdded, ...) and warning/error texts keyed by the `code` the API returns (RATE_LIMITED, DUPLICATE_COMPLAINT, ...). {placeholders} are filled in by the app',
+      additionalProperties: { type: 'string' },
+    },
+  },
+};
+
+const residentComplaintPaths = {
+  '/resident/complaints/config': {
+    get: {
+      tags: ['Resident - Complaints'],
+      summary: 'Complaint screen configuration (categories, priorities, statuses, rules, labels and messages)',
+      description: 'Everything the complaint screens need to render and validate themselves. Built from the same values the API enforces. Cacheable (`Cache-Control: private, max-age=300`); compare `version` to know when it changed. Needs the Resident app and Complaints features.',
+      responses: {
+        200: envelope(complaintConfigSchema, 'Complaint configuration'),
+        401: { description: 'Not signed in' },
+        403: { description: 'Not a resident, or the Complaints / Resident app feature is not enabled (FEATURE_NOT_ENABLED)' },
+      },
+    },
+  },
+};
+
+// ─── Own profile (employees, tenant users and residents) ─────────────
+const profileSchema = {
+  type: 'object',
+  description: 'The fields depend on who is signed in (`scope`). `editableFields` lists what this user may change with PUT /auth/me.',
+  properties: {
+    id: { type: 'string', format: 'uuid' }, scope: { type: 'string', enum: ['PLATFORM', 'TENANT', 'RESIDENT'] },
+    firstName: { type: 'string' }, lastName: { type: 'string' }, name: { type: 'string', description: 'Employees only' },
+    email: { type: 'string', nullable: true }, phone: { type: 'string', nullable: true },
+    avatar: { type: 'string', nullable: true, description: 'Photo URL (residents: profilePhoto)' },
+    role: { type: 'object', properties: { id: { type: 'string' }, name: { type: 'string' }, code: { type: 'string' } } },
+    tenant: { type: 'object', properties: { id: { type: 'string' }, name: { type: 'string' } } },
+    employeeCode: { type: 'string', description: 'Employees only' }, department: { type: 'string', nullable: true }, designation: { type: 'string', nullable: true },
+    reportsTo: { type: 'object', nullable: true, description: 'Employees only' },
+    hasPassword: { type: 'boolean', description: 'Residents only' },
+    emergencyContact: { type: 'object', properties: { name: { type: 'string' }, relation: { type: 'string' }, phone: { type: 'string' } } },
+    editableFields: { type: 'array', items: { type: 'string' } },
+    lastLoginAt: { type: 'string', format: 'date-time', nullable: true }, createdAt: { type: 'string', format: 'date-time' },
+  },
+};
+
+const profilePaths = {
+  '/auth/me': {
+    get: {
+      tags: ['Auth'],
+      summary: 'My profile',
+      description: 'Works for employees, tenant users and residents. Returns the full profile and the list of fields the user may edit.',
+      responses: { 200: envelope(profileSchema, 'Profile'), 401: { description: 'Not signed in' } },
+    },
+    put: {
+      tags: ['Auth'],
+      summary: 'Update my profile',
+      description: 'Send only the fields to change. Fields that are not in `editableFields` for your account type are ignored (role, email, department and status can only be changed by an administrator). Employees\' changes are written to the activity log.',
+      responses: { 200: envelope(profileSchema, 'Profile updated'), 422: { description: 'Validation failed, or nothing to update' } },
+    },
+  },
+  '/auth/me/avatar': {
+    post: {
+      tags: ['Auth'],
+      summary: 'Upload my profile photo',
+      description: 'Image files only (JPEG, PNG, WebP, GIF), up to 10 MB.',
+      requestBody: { required: true, content: { 'multipart/form-data': { schema: { type: 'object', required: ['file'], properties: { file: { type: 'string', format: 'binary' } } } } } },
+      responses: { 200: envelope(profileSchema, 'Photo updated'), 422: { description: 'Not an image, or no file sent' } },
+    },
+    delete: {
+      tags: ['Auth'],
+      summary: 'Remove my profile photo',
+      responses: { 200: envelope(profileSchema, 'Photo removed') },
+    },
+  },
+};
+
 const options = {
   definition: {
     openapi: '3.1.0',
@@ -1305,6 +1444,8 @@ const options = {
       ...billingPaths,
       ...featurePaths,
       ...teamPaths,
+      ...residentComplaintPaths,
+      ...profilePaths,
 
       // ═══════════════════════════════════════════════════════════
       // TENANT - RENT & PAYMENTS
