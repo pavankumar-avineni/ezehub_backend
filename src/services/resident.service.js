@@ -21,7 +21,7 @@ class ResidentService {
         await this._updateRoomStatus(bed.roomId, tx);
       }
 
-      return tx.resident.create({
+      const resident = await tx.resident.create({
         data: {
           ...data,
           tenantId,
@@ -30,6 +30,36 @@ class ResidentService {
         },
         include: { bed: { include: { room: { include: { floor: { include: { building: true } } } } } } },
       });
+
+      const entryDate = data.checkInDate ? new Date(data.checkInDate) : new Date();
+      if (Number(data.depositAmount) > 0) {
+        await tx.incomeRecord.create({
+          data: {
+            tenantId,
+            buildingId: bed?.buildingId || null,
+            category: 'DEPOSIT',
+            amount: data.depositAmount,
+            description: `Advance Deposit — ${resident.firstName} ${resident.lastName}`,
+            date: entryDate,
+            reference: resident.id,
+          },
+        });
+      }
+      if (Number(data.advanceRent) > 0) {
+        await tx.incomeRecord.create({
+          data: {
+            tenantId,
+            buildingId: bed?.buildingId || null,
+            category: 'RENT',
+            amount: data.advanceRent,
+            description: `Advance Rent — ${resident.firstName} ${resident.lastName}`,
+            date: entryDate,
+            reference: resident.id,
+          },
+        });
+      }
+
+      return resident;
     });
   }
 

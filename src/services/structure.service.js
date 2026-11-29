@@ -1,5 +1,5 @@
 import prisma from '../config/database.js';
-import { NotFoundError } from '../utils/errors.js';
+import { ConflictError, NotFoundError } from '../utils/errors.js';
 import { parsePagination, parseSort } from '../utils/response.js';
 
 class FloorService {
@@ -123,6 +123,12 @@ class RoomService {
 
   async update(tenantId, id, data) {
     await this.findById(tenantId, id);
+    if (data.capacity !== undefined) {
+      const existingBeds = await prisma.bed.count({ where: { roomId: id, deletedAt: null } });
+      if (Number(data.capacity) < existingBeds) {
+        throw new ConflictError(`Room already has ${existingBeds} bed(s); remove beds before reducing capacity.`);
+      }
+    }
     return prisma.room.update({ where: { id }, data });
   }
 
@@ -142,6 +148,11 @@ class BedService {
       where: { id: data.roomId, tenantId, deletedAt: null },
     });
     if (!room) throw new NotFoundError('Room');
+
+    const existingBeds = await prisma.bed.count({ where: { roomId: room.id, deletedAt: null } });
+    if (existingBeds >= room.capacity) {
+      throw new ConflictError(`Room "${room.name}" is already at full capacity (${room.capacity} bed${room.capacity === 1 ? '' : 's'}).`);
+    }
 
     return prisma.$transaction(async (tx) => {
       const bed = await tx.bed.create({

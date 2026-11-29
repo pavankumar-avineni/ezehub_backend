@@ -228,7 +228,7 @@ export const updateRentCharge = wrap(async (req, res) => {
 });
 
 export const recordPayment = wrap(async (req, res) => {
-  const payment = await rentService.recordPayment(req.tenantId, req.body);
+  const payment = await rentService.recordPayment(req.tenantId, req.body, req.user.id);
   successResponse(res, payment, 'Payment recorded', 201);
 });
 
@@ -793,6 +793,7 @@ export const getBedMap = wrap(async (req, res) => {
       id: room.id,
       name: room.name,
       number: room.number,
+      capacity: room.capacity,
       status: room.status,
       beds: room.beds.map((bed) => {
         const resident = bed.residents?.[0] || null;
@@ -808,4 +809,93 @@ export const getBedMap = wrap(async (req, res) => {
   }));
 
   successResponse(res, map);
+});
+
+// ═══════════════════════════════════════════════════════════════
+// IAM SUB-ADMIN / TEAM USER ACCOUNTS
+// ═══════════════════════════════════════════════════════════════
+
+export const getTenantUsers = wrap(async (req, res) => {
+  const users = await prisma.tenantUser.findMany({
+    where: { tenantId: req.tenantId, deletedAt: null },
+    select: {
+      id: true, email: true, firstName: true, lastName: true, phone: true,
+      isActive: true, lastLoginAt: true, createdAt: true, roleId: true,
+      role: { select: { id: true, name: true, code: true, isSystem: true } },
+    },
+    orderBy: { createdAt: 'asc' },
+  });
+  successResponse(res, users);
+});
+
+export const createTenantUser = wrap(async (req, res) => {
+  const { email, password, firstName, lastName, phone, roleId } = req.body;
+  await findOwnRole(req.tenantId, roleId);
+
+  const existing = await prisma.tenantUser.findFirst({
+    where: { tenantId: req.tenantId, email: email.trim().toLowerCase(), deletedAt: null },
+  });
+  if (existing) throw new ConflictError('An account with this email already exists in your workspace.');
+
+  const passwordHash = await hashPassword(password);
+  const user = await prisma.tenantUser.create({
+    data: {
+      tenantId: req.tenantId,
+      email: email.trim().toLowerCase(),
+      passwordHash,
+      firstName: firstName.trim(),
+      lastName: lastName.trim(),
+      phone: phone?.trim() || null,
+      roleId,
+    },
+    select: {
+      id: true, email: true, firstName: true, lastName: true, phone: true,
+      isActive: true, createdAt: true, roleId: true,
+      role: { select: { id: true, name: true, code: true, isSystem: true } },
+    },
+  });
+  successResponse(res, user, 'Sub-admin account created', 201);
+});
+
+export const updateTenantUser = wrap(async (req, res) => {
+  const { id } = req.params;
+  const target = await prisma.tenantUser.findFirst({
+    where: { id, tenantId: req.tenantId, deletedAt: null },
+  });
+  if (!target) throw new NotFoundError('User');
+
+  if (id === req.user.id && req.body.isActive === false) {
+    throw new ConflictError('You cannot deactivate your own active account.');
+  }
+  if (req.body.roleId) await findOwnRole(req.tenantId, req.body.roleId);
+
+  const data = {};
+  if (req.body.firstName !== undefined) data.firstName = req.body.firstName.trim();
+  if (req.body.lastName !== undefined) data.lastName = req.body.lastName.trim();
+  if (req.body.phone !== undefined) data.phone = req.body.phone ? req.body.phone.trim() : null;
+  if (req.body.roleId !== undefined) data.roleId = req.body.roleId;
+  if (req.body.isActive !== undefined) data.isActive = req.body.isActive;
+  if (req.body.password) data.passwordHash = await hashPassword(req.body.password);
+
+  const updated = await prisma.tenantUser.update({
+    where: { id },
+    data,
+    select: {
+      id: true, email: true, firstName: true, lastName: true, phone: true,
+      isActive: true, lastLoginAt: true, createdAt: true, roleId: true,
+      role: { select: { id: true, name: true, code: true, isSystem: true } },
+    },
+  });
+  successResponse(res, updated, 'Account updated');
+});
+
+export const deleteTenantUser = wrap(async (req, res) => {
+  const { id } = req.params;
+  if (id === req.user.id) throw new ConflictError('You cannot delete your own active account.');
+  const target = await prisma.tenantUser.findFirst({
+    where: { id, tenantId: req.tenantId, deletedAt: null },
+  });
+  if (!target) throw new NotFoundError('User');
+  await prisma.tenantUser.update({ where: { id }, data: { deletedAt: new Date(), isActive: false } });
+  successResponse(res, null, 'Account deleted');
 });

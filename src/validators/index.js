@@ -908,6 +908,18 @@ export const createTenantUserSchema = z.object({
   }),
 });
 
+export const updateTenantUserSchema = z.object({
+  params: z.object({ id: z.string().uuid() }),
+  body: z.object({
+    firstName: z.string().min(1).optional(),
+    lastName: z.string().min(1).optional(),
+    phone: z.string().optional().nullable(),
+    roleId: z.string().uuid().optional(),
+    isActive: z.boolean().optional(),
+    password: z.string().min(8).optional(),
+  }),
+});
+
 export const transferResidentSchema = z.object({
   params: z.object({ id: z.string().uuid() }),
   body: z.object({

@@ -106,7 +106,7 @@ class RentService {
     });
   }
 
-  async recordPayment(tenantId, data) {
+  async recordPayment(tenantId, data, recordedBy = null) {
     const resident = await prisma.resident.findFirst({
       where: { id: data.residentId, tenantId, deletedAt: null },
     });
@@ -134,6 +134,43 @@ class RentService {
         await tx.rentCharge.update({
           where: { id: data.rentChargeId },
           data: { paidAmount: newPaidAmount, status },
+        });
+      }
+
+      const methodLabel = data.method === 'CASH' ? 'Cash' : data.method.replace(/_/g, ' ');
+      const formattedAmount = Number(data.amount).toLocaleString('en-IN');
+
+      // Notify the resident
+      await tx.notification.create({
+        data: {
+          tenantId,
+          userId: resident.id,
+          userType: 'RESIDENT',
+          title: data.method === 'CASH' ? 'Cash Payment Receipt' : 'Payment Recorded',
+          message: `${methodLabel} payment of ₹${formattedAmount} has been recorded. Receipt: ${payment.receiptNumber}`,
+          channel: 'IN_APP',
+          status: 'PENDING',
+          data: { paymentId: payment.id, method: data.method, amount: Number(data.amount), receiptNumber: payment.receiptNumber },
+        },
+      });
+
+      // Notify active tenant portal admins/team users so cash & manual receipts trigger portal alerts
+      const teamUsers = await tx.tenantUser.findMany({
+        where: { tenantId, isActive: true, deletedAt: null },
+        select: { id: true },
+      });
+      if (teamUsers.length > 0) {
+        await tx.notification.createMany({
+          data: teamUsers.map((u) => ({
+            tenantId,
+            userId: u.id,
+            userType: 'TENANT_USER',
+            title: data.method === 'CASH' ? 'Cash Payment Collected' : `${methodLabel} Payment Recorded`,
+            message: `${methodLabel} payment of ₹${formattedAmount} collected from ${resident.firstName} ${resident.lastName} (Receipt: ${payment.receiptNumber}).`,
+            channel: 'IN_APP',
+            status: 'PENDING',
+            data: { paymentId: payment.id, residentId: resident.id, method: data.method, amount: Number(data.amount), recordedBy },
+          })),
         });
       }
 

@@ -1,9 +1,16 @@
 import prisma from '../config/database.js';
-import { NotFoundError } from '../utils/errors.js';
+import { ConflictError, NotFoundError } from '../utils/errors.js';
 import { parsePagination, parseSort, parseSearch } from '../utils/response.js';
 
 class BuildingService {
   async create(tenantId, data) {
+    const existingCount = await prisma.building.count({
+      where: { tenantId, deletedAt: null },
+    });
+    if (existingCount >= 1) {
+      throw new ConflictError('Each organization can configure only one building.');
+    }
+
     const buildingType = await prisma.buildingType.findFirst({
       where: {
         id: data.buildingTypeId,

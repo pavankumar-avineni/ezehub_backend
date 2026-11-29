@@ -22,6 +22,7 @@ import {
   listInventoryAuditsSchema, inventoryAuditDetailSchema, scanInventoryAuditSchema,
   completeInventoryAuditSchema, inventoryExportSchema, listItemInventoryServiceLogsSchema,
   createRoleSchema, updateRoleSchema, updateRolePermissionsSchema,
+  createTenantUserSchema, updateTenantUserSchema,
 } from '../validators/index.js';
 import * as inv from '../controllers/inventory.controller.js';
 
@@ -240,6 +241,13 @@ router.put('/roles/:id', rolesManage, validate(updateRoleSchema), ctrl.updateRol
 router.delete('/roles/:id', rolesManage, validate(idParamSchema), ctrl.deleteRole);
 router.get('/permissions', rolesManage, ctrl.getPermissions);
 router.put('/roles/:id/permissions', rolesManage, validate(updateRolePermissionsSchema), ctrl.updateRolePermissions);
+
+// IAM Sub-Admin Users (managed under Roles & Access)
+const usersManage = authorize(PERMISSIONS.ROLES_MANAGE, PERMISSIONS.USERS_MANAGE);
+router.get('/users', usersManage, ctrl.getTenantUsers);
+router.post('/users', usersManage, validate(createTenantUserSchema), ctrl.createTenantUser);
+router.put('/users/:id', usersManage, validate(updateTenantUserSchema), ctrl.updateTenantUser);
+router.delete('/users/:id', usersManage, validate(idParamSchema), ctrl.deleteTenantUser);
 
 // Bed Visual Map
 router.get('/bed-map/:buildingId', ctrl.getBedMap);
