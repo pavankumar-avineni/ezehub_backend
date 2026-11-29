@@ -762,19 +762,272 @@ const complaintConfigSchema = {
   },
 };
 
-const residentComplaintPaths = {
-  '/resident/complaints/config': {
-    get: {
-      tags: ['Resident - Complaints'],
-      summary: 'Complaint screen configuration (categories, priorities, statuses, rules, labels and messages)',
-      description: 'Everything the complaint screens need to render and validate themselves. Built from the same values the API enforces. Cacheable (`Cache-Control: private, max-age=300`); compare `version` to know when it changed. Needs the Resident app and Complaints features.',
-      responses: {
-        200: envelope(complaintConfigSchema, 'Complaint configuration'),
-        401: { description: 'Not signed in' },
-        403: { description: 'Not a resident, or the Complaints / Resident app feature is not enabled (FEATURE_NOT_ENABLED)' },
+// ─── Complaints desk ─────────────────────────────────────────────────
+const str = (example, extra = {}) => ({ type: 'string', ...(example !== undefined && { example }), ...extra });
+const dateTime = { type: 'string', format: 'date-time' };
+const PRIORITY_ENUM = ['LOW', 'MEDIUM', 'HIGH', 'URGENT'];
+const STATUS_ENUM = ['OPEN', 'ASSIGNED', 'IN_PROGRESS', 'REOPENED', 'RESOLVED', 'CLOSED', 'REJECTED', 'CANCELLED'];
+const ACTION_ENUM = ['CANCEL', 'COMMENT', 'ADD_ATTACHMENT', 'FEEDBACK', 'REOPEN', 'ASSIGN', 'UPDATE_STATUS'];
+
+const complaintAttachmentView = {
+  type: 'object',
+  properties: {
+    id: { type: 'string', format: 'uuid' }, commentId: { type: 'string', format: 'uuid', nullable: true },
+    fileName: str('leak.png'), mimeType: str('image/png'), size: { type: 'integer', example: 120345 },
+    kind: { type: 'string', enum: ['IMAGE', 'DOCUMENT'] },
+    url: { type: 'string', description: 'Signed link, valid until `urlExpiresAt`. Request the ticket again to get a fresh one' },
+    urlExpiresAt: dateTime,
+    uploadedBy: { type: 'object', properties: { type: { type: 'string', enum: ['RESIDENT', 'STAFF'] }, name: { type: 'string', nullable: true } } },
+    createdAt: dateTime,
+  },
+};
+const complaintItemSchema = {
+  type: 'object',
+  properties: {
+    id: { type: 'string', format: 'uuid' }, ticketNumber: str('CMP-000123'), title: str(), description: str(),
+    category: str('Plumbing', { description: 'Category label (kept for older screens)' }),
+    categoryId: str('PLUMBING'), subCategoryId: str('LEAKAGE', { nullable: true }), subCategory: str('Leakage', { nullable: true }),
+    priority: { type: 'string', enum: PRIORITY_ENUM }, priorityLabel: str('High'), priorityColorHex: str('#F59E0B'),
+    status: { type: 'string', enum: STATUS_ENUM }, statusLabel: str('Open'), statusColorHex: str('#F59E0B'),
+    buildingId: { type: 'string', format: 'uuid' }, building: { type: 'object', properties: { id: str(), name: str() } },
+    roomId: { type: 'string', format: 'uuid', nullable: true }, room: { type: 'object', nullable: true, properties: { id: str(), name: str(), number: str() } },
+    assignedStaff: { type: 'object', nullable: true, properties: { id: str(), name: str('Sam Fixer'), firstName: str(), lastName: str(), designation: str('Plumber', { nullable: true }) } },
+    commentCount: { type: 'integer' }, attachmentCount: { type: 'integer' }, rating: { type: 'integer', nullable: true }, reopenCount: { type: 'integer' },
+    createdAt: dateTime, updatedAt: dateTime, resolvedAt: { ...dateTime, nullable: true }, closedAt: { ...dateTime, nullable: true }, cancelledAt: { ...dateTime, nullable: true },
+    allowedActions: { type: 'array', items: { type: 'string', enum: ACTION_ENUM }, description: 'What the signed-in person can do with this ticket right now. Show only these buttons' },
+    resident: { type: 'object', description: 'Only returned to staff', properties: { id: str(), name: str(), phone: str() } },
+  },
+};
+const complaintDetailSchema = {
+  type: 'object',
+  allOf: [complaintItemSchema, {
+    type: 'object',
+    properties: {
+      resolution: str(undefined, { nullable: true }), cancelReason: str(undefined, { nullable: true }),
+      feedback: { type: 'object', nullable: true, properties: { rating: { type: 'integer' }, review: str(undefined, { nullable: true }), submittedAt: dateTime } },
+      reopenInfo: {
+        type: 'object',
+        properties: {
+          reopenCount: { type: 'integer' }, maxReopens: { type: 'integer' }, windowDays: { type: 'integer' }, canReopen: { type: 'boolean' },
+          reasonCode: { type: 'string', nullable: true, enum: ['REOPEN_NOT_ALLOWED', 'REOPEN_LIMIT_REACHED', 'REOPEN_WINDOW_EXPIRED', null] },
+          reopenUntil: { ...dateTime, nullable: true }, lastReopenedAt: { ...dateTime, nullable: true },
+        },
       },
+      timeline: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            id: str(), type: { type: 'string', enum: ['CREATED', 'ASSIGNED', 'STATUS_CHANGED', 'CANCELLED', 'FEEDBACK', 'REOPENED'] },
+            title: str('Assigned to Sam Fixer'), message: str(undefined, { nullable: true }), fromStatus: str(undefined, { nullable: true }),
+            status: str('ASSIGNED', { nullable: true }), statusLabel: str('Assigned', { nullable: true }), statusColorHex: str('#3B82F6', { nullable: true }),
+            actor: { type: 'object', properties: { type: { type: 'string', enum: ['RESIDENT', 'STAFF'] }, name: str() } }, createdAt: dateTime,
+          },
+        },
+      },
+      attachments: { type: 'array', items: complaintAttachmentView },
+    },
+  }],
+};
+const complaintCommentView = {
+  type: 'object',
+  properties: {
+    id: str(), complaintId: str(), comment: str(), authorType: { type: 'string', enum: ['RESIDENT', 'STAFF'] }, authorName: str(undefined, { nullable: true }),
+    isMine: { type: 'boolean' }, attachments: { type: 'array', items: complaintAttachmentView }, createdAt: dateTime,
+  },
+};
+const complaintDuplicateResult = {
+  type: 'object',
+  properties: {
+    isDuplicate: { type: 'boolean' }, warningMessage: str(undefined, { nullable: true }),
+    existingTicket: {
+      type: 'object', nullable: true,
+      properties: { id: str(), ticketNumber: str('CMP-000123'), title: str(), status: str('OPEN'), statusLabel: str('Open'), isOwnTicket: { type: 'boolean' }, createdAt: dateTime },
     },
   },
+};
+const complaintPresignResult = {
+  type: 'object',
+  properties: {
+    attachmentId: str(), uploadUrl: str('https://api.cloudinary.com/v1_1/<cloud>/image/upload'), method: str('POST'), contentType: str('multipart/form-data'),
+    fileFieldName: str('file'), fields: { type: 'object', additionalProperties: { type: 'string' }, description: 'Send every field as a form field together with the file. Do not change them' },
+    fileKey: str('ezehub/<tenantId>/complaints/<complaintId>/<uuid>', { description: 'Pass this in `attachments` when you post a comment' }),
+    expiresAt: dateTime, maxFileSizeBytes: { type: 'integer' },
+  },
+};
+
+const idempotencyHeader = (required) => ({
+  name: 'Idempotency-Key', in: 'header', required,
+  description: `A unique value per user action (8 to 128 characters: letters, numbers, . _ : -). ${required ? 'Required.' : 'Optional.'} Retrying with the same key and body returns the first response (header \`Idempotent-Replayed: true\`); the same key with a different body is 422 IDEMPOTENCY_KEY_REUSED; a request still running is 409 IDEMPOTENCY_IN_FLIGHT.`,
+  schema: { type: 'string', example: '6f1b1c9e-6d7a-4f3a-9a52-2f3d4c1e8b10' },
+});
+const failed = (extra = {}) => ({
+  400: { description: 'Missing or invalid Idempotency-Key' },
+  401: { description: 'Not signed in' },
+  403: { description: 'Not allowed for this user, or the Complaints / Resident app feature is not enabled (FEATURE_NOT_ENABLED)' },
+  ...extra,
+});
+const rateLimited = { description: 'Too many requests. Wait the number of seconds in the `Retry-After` header (code RATE_LIMITED)' };
+const complaintListParams = (staff) => [
+  ...pageParams,
+  queryParam('status', { type: 'string', example: 'OPEN,ASSIGNED' }, `One or more status codes, comma separated (${STATUS_ENUM.join(', ')})`),
+  queryParam('categoryId', { type: 'string', example: 'PLUMBING' }),
+  queryParam('priority', { type: 'string', enum: PRIORITY_ENUM }),
+  queryParam('search', { type: 'string' }, 'Matches the ticket number, title or description'),
+  queryParam('sortBy', { type: 'string', enum: ['createdAt', 'updatedAt', 'priority'] }),
+  queryParam('sortOrder', { type: 'string', enum: ['asc', 'desc'] }),
+  ...(staff ? [queryParam('buildingId', { type: 'string', format: 'uuid' }), queryParam('assignedStaffId', { type: 'string', format: 'uuid' }), queryParam('residentId', { type: 'string', format: 'uuid' })] : []),
+];
+
+/**
+ * The complaints desk lives in one router that is mounted twice, which the automatic route scan
+ * cannot see. These docs are written by hand and generated for both mount points.
+ *   /resident/complaints  residents only
+ *   /complaints           residents and staff
+ */
+const buildComplaintPaths = (prefix, tag, { staff }) => {
+  const who = staff
+    ? 'Residents see their own complaints; staff see every complaint of their tenant (needs `complaints:read`).'
+    : 'Resident app. Needs the Resident app and Complaints features.';
+  const residentOnlyNote = 'Resident only.';
+  const paths = {
+    [`${prefix}/config`]: {
+      get: {
+        tags: [tag], summary: 'Complaint screen configuration (categories, priorities, statuses, rules, labels and messages)',
+        description: `Everything the complaint screens need to render and validate themselves, built from the same values the API enforces. Cacheable (\`Cache-Control: private, max-age=300\`); compare \`version\` to know when it changed. ${who}`,
+        responses: { 200: envelope(complaintConfigSchema, 'Complaint configuration'), ...failed() },
+      },
+    },
+    [`${prefix}/checkduplicate`]: {
+      post: {
+        tags: [tag], summary: 'Check for a similar open complaint before submitting',
+        description: `Looks at open complaints in the resident's building: same category and sub-category, or a similar title. Also available as \`${prefix}/check-duplicate\`. ${residentOnlyNote}`,
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['categoryId'], properties: { categoryId: str('PLUMBING'), subCategoryId: str('LEAKAGE'), title: str('Water leaking from bathroom tap') } } } } },
+        responses: { 200: envelope(complaintDuplicateResult, 'Duplicate check result'), ...failed({ 409: { description: 'The resident has no bed assigned (NO_BED_ASSIGNED)' }, 422: { description: 'Invalid category (CATEGORY_INVALID / SUBCATEGORY_INVALID)' } }) },
+      },
+    },
+    [prefix]: {
+      get: {
+        tags: [tag], summary: 'List complaints',
+        description: `${who} \`meta.counts\` holds the number of complaints per status (ignoring the status filter) for tab badges.`,
+        parameters: complaintListParams(staff),
+        responses: { 200: paged(complaintItemSchema, 'Paginated complaints (`meta.pagination` and `meta.counts`)'), ...failed({ 422: { description: 'Invalid filter' } }) },
+      },
+      post: {
+        tags: [tag], summary: 'Raise a complaint',
+        description: `${residentOnlyNote} Needs an \`Idempotency-Key\` header. The resident is rate limited (429 with \`Retry-After\`). If a similar open complaint exists in the building the answer is 409 DUPLICATE_COMPLAINT with the warning in \`data\`; send \`forceCreate: true\` to submit anyway.`,
+        parameters: [idempotencyHeader(true)],
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: {
+            type: 'object', required: ['categoryId', 'subCategoryId', 'title', 'description'],
+            properties: {
+              categoryId: str('PLUMBING'), subCategoryId: str('LEAKAGE'),
+              priority: { type: 'string', enum: PRIORITY_ENUM, description: 'Optional. Defaults to the sub-category default' },
+              title: str('Water leaking from bathroom tap', { description: '5 to 120 characters (see config.validation)' }),
+              description: str('The tap keeps leaking since morning.', { description: '10 to 2000 characters' }),
+              forceCreate: { type: 'boolean', default: false },
+            },
+          } } },
+        },
+        responses: {
+          201: envelope(complaintDetailSchema, 'Complaint created (status OPEN)'),
+          ...failed({
+            409: { description: 'DUPLICATE_COMPLAINT (data has `isDuplicate`, `warningMessage`, `existingTicket`), NO_BED_ASSIGNED, or IDEMPOTENCY_IN_FLIGHT' },
+            422: { description: 'Validation error, CATEGORY_INVALID, SUBCATEGORY_INVALID, or IDEMPOTENCY_KEY_REUSED' },
+            429: rateLimited,
+          }),
+        },
+      },
+    },
+    [`${prefix}/{id}`]: {
+      get: {
+        tags: [tag], summary: 'Complaint details',
+        description: `Full details: staff assigned, status timeline, signed attachment links and \`allowedActions\`. ${who}`,
+        parameters: uuidIdParam, responses: { 200: envelope(complaintDetailSchema), ...failed({ 404: { description: 'Not found (or not yours)' } }) },
+      },
+    },
+    [`${prefix}/{id}/cancel`]: {
+      post: {
+        tags: [tag], summary: 'Cancel a complaint',
+        description: `${residentOnlyNote} Only while nobody has been assigned. Returns the updated complaint (status CANCELLED).`,
+        parameters: uuidIdParam,
+        requestBody: { content: { 'application/json': { schema: { type: 'object', properties: { reason: str('Sorted out', { description: 'Optional, up to 300 characters' }) } } } } },
+        responses: { 200: envelope(complaintDetailSchema, 'Cancelled complaint'), ...failed({ 404: { description: 'Not found (or not yours)' }, 409: { description: 'COMPLAINT_ALREADY_ASSIGNED, COMPLAINT_ALREADY_CANCELLED or COMPLAINT_NOT_CANCELLABLE' } }) },
+      },
+    },
+    [`${prefix}/{id}/attachments/presign`]: {
+      post: {
+        tags: [tag], summary: 'Get a signed upload for a file',
+        description: 'Checks the file details against `config.attachments`, then returns a signed direct upload to private cloud storage. Post the file as `multipart/form-data` to `uploadUrl` with all `fields` plus the file in `fileFieldName`. Then send `fileKey` in `attachments` when you post a comment. Rate limited.',
+        parameters: uuidIdParam,
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['fileName', 'mimeType', 'size'], properties: { fileName: str('leak.png'), mimeType: str('image/png', { enum: ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'] }), size: { type: 'integer', example: 120345, description: 'File size in bytes' } } } } } },
+        responses: { 200: envelope(complaintPresignResult, 'Signed upload'), ...failed({ 404: { description: 'Not found (or not yours)' }, 409: { description: 'COMPLAINT_CANCELLED or ATTACHMENT_LIMIT_REACHED' }, 422: { description: 'ATTACHMENT_TYPE_NOT_ALLOWED or ATTACHMENT_TOO_LARGE' }, 429: rateLimited, 503: { description: 'File uploads are not available (ATTACHMENTS_UNAVAILABLE)' } }) },
+      },
+    },
+    [`${prefix}/{id}/comments`]: {
+      get: {
+        tags: [tag], summary: 'List comments (replies)', description: `Oldest first. ${who}`,
+        parameters: [...uuidIdParam, ...pageParams],
+        responses: { 200: paged(complaintCommentView, 'Paginated comments'), ...failed({ 404: { description: 'Not found (or not yours)' } }) },
+      },
+      post: {
+        tags: [tag], summary: 'Add a comment (reply)',
+        description: 'The other side is notified. Supports an optional `Idempotency-Key`. Rate limited. Files must be uploaded first (see the presign endpoint); they are checked with the storage provider here.',
+        parameters: [...uuidIdParam, idempotencyHeader(false)],
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['comment'], properties: { comment: str('Thanks, it is fixed', { description: '1 to 1000 characters' }), attachments: { type: 'array', maxItems: 5, items: { type: 'string' }, description: 'File keys from the presign step (strings, or objects with `fileKey`)' } } } } } },
+        responses: { 201: envelope(complaintCommentView, 'Comment added'), ...failed({ 404: { description: 'Not found (or not yours)' }, 409: { description: 'COMPLAINT_CANCELLED, ATTACHMENT_LIMIT_REACHED or IDEMPOTENCY_IN_FLIGHT' }, 422: { description: 'Validation error, ATTACHMENT_NOT_FOUND, ATTACHMENT_NOT_UPLOADED, ATTACHMENT_TOO_LARGE or ATTACHMENT_TYPE_NOT_ALLOWED' }, 429: rateLimited }) },
+      },
+    },
+    [`${prefix}/{id}/feedback`]: {
+      post: {
+        tags: [tag], summary: 'Rate the resolution',
+        description: `${residentOnlyNote} Only once, after the complaint is RESOLVED or CLOSED. Offered when \`allowedActions\` has FEEDBACK. Cleared if the complaint is reopened.`,
+        parameters: uuidIdParam,
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['rating'], properties: { rating: { type: 'integer', minimum: 1, maximum: 5 }, review: str('Quick fix', { description: 'Optional, up to 1000 characters' }) } } } } },
+        responses: { 200: envelope(complaintDetailSchema, 'Updated complaint'), ...failed({ 404: { description: 'Not found (or not yours)' }, 409: { description: 'FEEDBACK_NOT_ALLOWED' }, 422: { description: 'Validation error' } }) },
+      },
+    },
+    [`${prefix}/{id}/reopen`]: {
+      post: {
+        tags: [tag], summary: 'Reopen a resolved complaint',
+        description: `${residentOnlyNote} Within the allowed window and reopen limit (see \`config.reopen\`); offered when \`allowedActions\` has REOPEN. The reason is also added as a comment. Status becomes REOPENED.`,
+        parameters: uuidIdParam,
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['reason'], properties: { reason: str('The leak came back', { description: '5 to 500 characters' }) } } } } },
+        responses: { 200: envelope(complaintDetailSchema, 'Reopened complaint'), ...failed({ 404: { description: 'Not found (or not yours)' }, 409: { description: 'REOPEN_NOT_ALLOWED, REOPEN_WINDOW_EXPIRED or REOPEN_LIMIT_REACHED' }, 422: { description: 'Validation error' } }) },
+      },
+    },
+    [`${prefix}/{id}/assign`]: {
+      post: {
+        tags: [tag], summary: 'Assign a complaint to a staff member',
+        description: `Staff only. ${perm('complaints:manage')} Moves OPEN or REOPENED complaints to ASSIGNED, notifies the resident. Same as \`/tenant/complaints/{id}/assign\` but returns the full complaint.`,
+        parameters: uuidIdParam,
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['assignedStaffId'], properties: { assignedStaffId: { type: 'string', format: 'uuid' } } } } } },
+        responses: { 200: envelope(complaintDetailSchema, 'Updated complaint'), ...failed({ 404: { description: 'Complaint or staff member not found' }, 409: { description: 'COMPLAINT_CANCELLED or COMPLAINT_CHANGED' }, 422: { description: 'STAFF_NOT_ACTIVE' } }) },
+      },
+    },
+    [`${prefix}/{id}/status`]: {
+      post: {
+        tags: [tag], summary: 'Change the status of a complaint',
+        description: `Staff only. ${perm('complaints:manage')} Cancelled complaints cannot be changed. Notifies the resident. Same as \`PUT /tenant/complaints/{id}/status\` but returns the full complaint.`,
+        parameters: uuidIdParam,
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['status'], properties: { status: { type: 'string', enum: ['OPEN', 'ASSIGNED', 'IN_PROGRESS', 'RESOLVED', 'CLOSED', 'REJECTED'] }, resolution: str('Replaced the washer') } } } } },
+        responses: { 200: envelope(complaintDetailSchema, 'Updated complaint'), ...failed({ 404: { description: 'Not found' }, 409: { description: 'COMPLAINT_CANCELLED or COMPLAINT_CHANGED' }, 422: { description: 'Validation error' } }) },
+      },
+    },
+  };
+
+  // Staff actions are only documented on the shared mount (on the resident mount they answer 403).
+  if (!staff) {
+    delete paths[`${prefix}/{id}/assign`];
+    delete paths[`${prefix}/{id}/status`];
+  }
+  return paths;
+};
+
+const residentComplaintPaths = {
+  ...buildComplaintPaths('/resident/complaints', 'Resident - Complaints', { staff: false }),
+  ...buildComplaintPaths('/complaints', 'Complaints', { staff: true }),
 };
 
 // ─── Own profile (employees, tenant users and residents) ─────────────
@@ -868,7 +1121,8 @@ const options = {
       { name: 'Tenant - Notifications', description: 'In-app notification management' },
       { name: 'Resident - Profile', description: 'Resident profile & personal data' },
       { name: 'Resident - Rent & Payments', description: 'View rent, submit payment proof, payment history' },
-      { name: 'Resident - Complaints', description: 'Resident complaint submission' },
+      { name: 'Resident - Complaints', description: 'Complaints desk for the resident app: config, list, raise (idempotent, rate limited, duplicate check), details, cancel, attachments, comments, feedback, reopen' },
+      { name: 'Complaints', description: 'The same complaints desk on /complaints, shared by residents and staff (staff need complaints:read / complaints:manage). Platform users get 403' },
       { name: 'Resident - Visitors', description: 'Visitor pre-registration' },
       { name: 'Resident - Notifications', description: 'Resident notifications' },
       { name: 'Resident - Documents', description: 'Resident documents' },
@@ -1578,7 +1832,7 @@ const options = {
         put: { tags: ['Tenant - Complaints'], summary: 'Update complaint status', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }], requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['status'], properties: { status: { type: 'string', enum: ['OPEN', 'ASSIGNED', 'IN_PROGRESS', 'RESOLVED', 'CLOSED'] }, resolution: { type: 'string' } } } } } }, responses: { 200: { description: 'Status updated' } } },
       },
       '/tenant/complaints/{id}/comments': {
-        post: { tags: ['Tenant - Complaints'], summary: 'Add comment to complaint', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }], requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['comment'], properties: { comment: { type: 'string' }, attachments: { type: 'array', items: { type: 'string' }, description: 'Attachment URLs' } } } } } }, responses: { 201: { description: 'Comment added' } } },
+        post: { tags: ['Tenant - Complaints'], summary: 'Add comment to complaint', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }], requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['comment'], properties: { comment: { type: 'string' }, attachments: { type: 'array', items: { type: 'string' }, description: 'File keys from `POST /complaints/{id}/attachments/presign`' } } } } } }, responses: { 201: { description: 'Comment added' } } },
       },
 
       // ═══════════════════════════════════════════════════════════
@@ -1728,19 +1982,6 @@ const options = {
       // ═══════════════════════════════════════════════════════════
       // RESIDENT - COMPLAINTS
       // ═══════════════════════════════════════════════════════════
-      '/resident/complaints': {
-        get: {
-          tags: ['Resident - Complaints'],
-          summary: 'Get own complaints',
-          responses: { 200: { description: 'Complaints list' } },
-        },
-        post: {
-          tags: ['Resident - Complaints'],
-          summary: 'Submit a complaint',
-          requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['title', 'description'], properties: { title: { type: 'string' }, description: { type: 'string' }, category: { type: 'string', enum: ['MAINTENANCE', 'NOISE', 'CLEANLINESS', 'SECURITY', 'FOOD', 'WATER', 'ELECTRICITY', 'WIFI', 'OTHER'] }, priority: { type: 'string', enum: ['LOW', 'MEDIUM', 'HIGH', 'URGENT'] } } } } } },
-          responses: { 201: { description: 'Complaint submitted' } },
-        },
-      },
 
       // ═══════════════════════════════════════════════════════════
       // RESIDENT - VISITORS
@@ -1870,10 +2111,6 @@ const options = {
       },
       '/resident/menu/today': {
         get: { tags: ['Resident - Food Menu'], summary: 'Get today menu', responses: { 200: { description: 'Today meals' } } },
-      },
-      '/resident/complaints/{id}/comments': {
-        get: { tags: ['Resident - Complaints'], summary: 'Get complaint replies/comments', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], responses: { 200: { description: 'Comments thread' } } },
-        post: { tags: ['Resident - Complaints'], summary: 'Reply to a complaint', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['comment'], properties: { comment: { type: 'string' } } } } } }, responses: { 201: { description: 'Reply added' } } },
       },
     },
   },

@@ -355,7 +355,9 @@ Existing roles keep working through `inventory:manage`. New permissions are crea
 | GET | `/tenant/complaints/:id` | complaints:read | Get complaint with comments |
 | POST | `/tenant/complaints/:id/assign` | complaints:manage | Assign to staff |
 | PUT | `/tenant/complaints/:id/status` | complaints:manage | Update status |
-| POST | `/tenant/complaints/:id/comments` | complaints:read | Add comment |
+| POST | `/tenant/complaints/:id/comments` | complaints:read | Add comment (`attachments` = file keys from the presign step) |
+
+The newer shared desk at `/complaints` (see "Resident — Complaints") offers the same actions with timeline, ticket numbers and `allowedActions`. Creating, assigning and changing status here also writes the timeline and notifies the resident.
 
 ---
 
@@ -530,13 +532,46 @@ Fields: transactionId (required), paymentMethod (default: UPI), amount (optional
 | Method | Endpoint | Auth | Description |
 |--------|----------|------|-------------|
 | GET | `/resident/complaints/config` | Resident | Categories + sub-categories, priorities, statuses (`code`, `label`, `colorHex`), validation rules, rate-limit rules, idempotency rules, and all UI `labels` / `messages` (flat camelCase keys, e.g. `commentsHeaderLabel`, `commentInputPlaceholder`, `commentSendButton`, `commentsEmptyMessage`). Cacheable; compare `version` |
-| GET | `/resident/complaints` | Resident | Get own complaints |
-| POST | `/resident/complaints` | Resident | Submit a complaint |
+| POST | `/resident/complaints/checkduplicate` | Resident | Is there a similar open complaint in my building? (alias `/check-duplicate`) |
+| GET | `/resident/complaints` | Resident | My complaints. Query: `page`, `limit`, `status` (comma list), `categoryId`, `priority`, `search`, `sortBy`, `sortOrder`. `meta` has `pagination` and per-status `counts` |
+| POST | `/resident/complaints` | Resident | Raise a complaint. **Needs `Idempotency-Key` header.** Rate limited |
+| GET | `/resident/complaints/:id` | Resident | Details: staff, timeline, signed attachments, feedback, `reopenInfo`, `allowedActions` |
+| POST | `/resident/complaints/:id/cancel` | Resident | Cancel while unassigned |
+| POST | `/resident/complaints/:id/attachments/presign` | Resident | Signed direct upload for one file |
+| GET | `/resident/complaints/:id/comments` | Resident | Comments (replies), oldest first |
+| POST | `/resident/complaints/:id/comments` | Resident | Add a reply (optional `Idempotency-Key`, rate limited) |
+| POST | `/resident/complaints/:id/feedback` | Resident | Rate the resolution (once) |
+| POST | `/resident/complaints/:id/reopen` | Resident | Reopen a resolved complaint (7 days, max 2 times) |
+
+The same router is also available at `/complaints` for residents **and** staff (staff need `complaints:read`; `assign` and `status` need `complaints:manage`; platform users get 403):
+`GET /complaints/config`, `GET|POST /complaints`, `GET /complaints/:id`, `POST /complaints/:id/{cancel,attachments/presign,comments,feedback,reopen}`, `GET /complaints/:id/comments`, and staff-only `POST /complaints/:id/assign` and `POST /complaints/:id/status`.
 
 ### POST /resident/complaints
+Header `Idempotency-Key: <8-128 chars>` is required. Send the **codes** from `/complaints/config`, not labels.
 ```json
-{ "title": "AC not working", "description": "AC has been non-functional for 2 days", "category": "MAINTENANCE", "priority": "HIGH" }
+{
+  "categoryId": "PLUMBING",
+  "subCategoryId": "LEAKAGE",
+  "priority": "HIGH",
+  "title": "Water leaking from bathroom tap",
+  "description": "The tap keeps leaking since morning.",
+  "forceCreate": false
+}
 ```
+- `priority` is optional (defaults to the sub-category's default). `forceCreate` skips the duplicate warning.
+- `201` returns the complaint (`ticketNumber`, `status`, `allowedActions`, ...).
+- `409` `DUPLICATE_COMPLAINT`: `data` = `{ isDuplicate, warningMessage, existingTicket }`. Show it, then resend with `forceCreate: true` if the resident insists.
+- `409` `NO_BED_ASSIGNED`, `409` `IDEMPOTENCY_IN_FLIGHT`, `422` `IDEMPOTENCY_KEY_REUSED`.
+- `429` `RATE_LIMITED` with a `Retry-After` header (seconds).
+- The same key + same body replays the first response with `Idempotent-Replayed: true`.
+
+### Attachments
+1. `POST /complaints/:id/attachments/presign` with `{ "fileName", "mimeType", "size" }` returns `{ uploadUrl, fields, fileFieldName, fileKey, expiresAt }`.
+2. Post `multipart/form-data` to `uploadUrl` with every entry of `fields` plus the file in `fileFieldName`.
+3. `POST /complaints/:id/comments` with `{ "comment": "...", "attachments": ["<fileKey>"] }`. Links appear in `attachments[].url` (signed, short lived).
+
+Statuses: `OPEN, ASSIGNED, IN_PROGRESS, REOPENED, RESOLVED, CLOSED, REJECTED, CANCELLED`.
+`allowedActions`: `CANCEL, COMMENT, ADD_ATTACHMENT, FEEDBACK, REOPEN` (resident), `ASSIGN, UPDATE_STATUS` (staff).
 
 ---
 

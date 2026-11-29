@@ -6,10 +6,9 @@ import prisma from '../config/database.js';
 import { successResponse, paginatedResponse, generateReceiptNumber } from '../utils/response.js';
 import { validate } from '../middleware/validate.js';
 import { requireFeature } from '../middleware/feature.js';
-import complaintConfigService from '../services/complaintConfig.service.js';
-import { CONFIG_CACHE_SECONDS } from '../config/complaints.js';
+import { complaintCoreRouter } from './complaint.routes.js';
+
 import {
-  residentCreateComplaintSchema,
   residentCreateVisitorSchema,
 } from '../validators/index.js';
 
@@ -165,51 +164,9 @@ router.get('/rent/payments', async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
-// GET /resident/complaints/config - categories, priorities, statuses, rules and every label/message the screens use.
-// Registered before the other complaint routes so "config" is never read as a complaint id.
-router.get('/complaints/config', (req, res, next) => {
-  try {
-    res.set('Cache-Control', `private, max-age=${CONFIG_CACHE_SECONDS}`);
-    successResponse(res, complaintConfigService.build({ type: 'RESIDENT' }));
-  } catch (error) { next(error); }
-});
-
-// GET /resident/complaints - Get own complaints
-router.get('/complaints', async (req, res, next) => {
-  try {
-    const complaints = await prisma.complaint.findMany({
-      where: { residentId: req.user.userId, deletedAt: null },
-      orderBy: { createdAt: 'desc' },
-      take: 50,
-      include: { building: true },
-    });
-    successResponse(res, complaints);
-  } catch (error) { next(error); }
-});
-
-// POST /resident/complaints - Create a complaint
-router.post('/complaints', validate(residentCreateComplaintSchema), async (req, res, next) => {
-  try {
-    const resident = await prisma.resident.findFirst({
-      where: { id: req.user.userId },
-      include: { bed: true },
-    });
-    if (!resident) return res.status(404).json({ success: false, message: 'Resident not found' });
-
-    const complaint = await prisma.complaint.create({
-      data: {
-        tenantId: req.user.tenantId,
-        buildingId: resident.bed?.buildingId || req.body.buildingId,
-        residentId: resident.id,
-        title: req.body.title,
-        description: req.body.description,
-        category: req.body.category || 'OTHER',
-        priority: req.body.priority || 'MEDIUM',
-      },
-    });
-    successResponse(res, complaint, 'Complaint submitted', 201);
-  } catch (error) { next(error); }
-});
+// Complaints desk (config, list, create, details, cancel, attachments, comments, feedback, reopen).
+// Shared with staff; see routes/complaint.routes.js. The feature gate for COMPLAINTS is applied above.
+router.use('/complaints', complaintCoreRouter);
 
 // GET /resident/visitors - Get visitors I registered
 router.get('/visitors', async (req, res, next) => {
@@ -325,45 +282,6 @@ router.get('/menu/today', async (req, res, next) => {
     const { default: foodMenuService } = await import('../services/foodmenu.service.js');
     const menu = await foodMenuService.getTodayMenu(req.user.tenantId, resident.bed.buildingId);
     successResponse(res, menu);
-  } catch (error) { next(error); }
-});
-
-// POST /resident/complaints/:id/comments - Add comment to a complaint
-router.post('/complaints/:id/comments', async (req, res, next) => {
-  try {
-    const complaint = await prisma.complaint.findFirst({
-      where: { id: req.params.id, residentId: req.user.userId },
-    });
-    if (!complaint) return res.status(404).json({ success: false, message: 'Complaint not found' });
-
-    const comment = await prisma.complaintComment.create({
-      data: {
-        complaintId: req.params.id,
-        userId: req.user.userId,
-        userType: 'RESIDENT',
-        comment: req.body.comment,
-      },
-    });
-    successResponse(res, comment, 'Reply added', 201);
-  } catch (error) { next(error); }
-});
-
-// GET /resident/complaints/:id/comments - Get comments for a complaint
-router.get('/complaints/:id/comments', async (req, res, next) => {
-  try {
-    // Ownership check first — prevents reading comments on another
-    // resident's complaint via a guessed/leaked complaint id (IDOR).
-    const complaint = await prisma.complaint.findFirst({
-      where: { id: req.params.id, residentId: req.user.userId, tenantId: req.user.tenantId },
-      select: { id: true },
-    });
-    if (!complaint) return res.status(404).json({ success: false, message: 'Complaint not found' });
-
-    const comments = await prisma.complaintComment.findMany({
-      where: { complaintId: req.params.id },
-      orderBy: { createdAt: 'asc' },
-    });
-    successResponse(res, comments);
   } catch (error) { next(error); }
 });
 

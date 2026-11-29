@@ -2,16 +2,12 @@ import prisma from '../config/database.js';
 import { NotFoundError } from '../utils/errors.js';
 import { parsePagination, parseSort, parseSearch } from '../utils/response.js';
 import { generateOTP } from '../utils/response.js';
+import tickets from './complaintTicket.service.js';
 
 class ComplaintService {
-  async create(tenantId, data) {
-    return prisma.complaint.create({
-      data: { ...data, tenantId },
-      include: {
-        resident: { select: { id: true, firstName: true, lastName: true } },
-        building: { select: { id: true, name: true } },
-      },
-    });
+  // Staff logs a complaint for a resident. Numbering, timeline and notifications live in complaintTicket.service.
+  async create(user, data) {
+    return tickets.staffCreate(tickets.actorFromUser(user), data);
   }
 
   async findAll(tenantId, query) {
@@ -56,32 +52,16 @@ class ComplaintService {
     return complaint;
   }
 
-  async assign(tenantId, id, assignedStaffId) {
-    await this.findById(tenantId, id);
-    return prisma.complaint.update({
-      where: { id },
-      data: { assignedStaffId, status: 'ASSIGNED' },
-      include: { assignedStaff: true },
-    });
+  async assign(user, id, assignedStaffId) {
+    return tickets.staffAssign(tickets.actorFromUser(user), id, assignedStaffId);
   }
 
-  async updateStatus(tenantId, id, status, resolution) {
-    await this.findById(tenantId, id);
-    return prisma.complaint.update({
-      where: { id },
-      data: {
-        status,
-        resolution,
-        resolvedAt: ['RESOLVED', 'CLOSED'].includes(status) ? new Date() : null,
-      },
-    });
+  async updateStatus(user, id, status, resolution) {
+    return tickets.staffSetStatus(tickets.actorFromUser(user), id, { status, resolution });
   }
 
-  async addComment(tenantId, complaintId, userId, userType, comment, attachments = []) {
-    await this.findById(tenantId, complaintId);
-    return prisma.complaintComment.create({
-      data: { complaintId, userId, userType, comment, attachments },
-    });
+  async addComment(user, complaintId, comment, attachments = []) {
+    return tickets.addComment(tickets.actorFromUser(user), complaintId, { comment, attachments });
   }
 }
 

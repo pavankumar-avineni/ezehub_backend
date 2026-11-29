@@ -21,7 +21,7 @@ import {
   inventoryServiceLogIdSchema, listInventoryServiceLogsSchema, createInventoryAuditSchema,
   listInventoryAuditsSchema, inventoryAuditDetailSchema, scanInventoryAuditSchema,
   completeInventoryAuditSchema, inventoryExportSchema, listItemInventoryServiceLogsSchema,
-  createRoleSchema, updateRoleSchema, updateRolePermissionsSchema,
+  createRoleSchema, updateRoleSchema, updateRolePermissionsSchema, addComplaintCommentSchema,
 } from '../validators/index.js';
 import * as inv from '../controllers/inventory.controller.js';
 
@@ -175,7 +175,7 @@ router.post('/complaints', authorize(PERMISSIONS.COMPLAINTS_CREATE), validate(cr
 router.get('/complaints/:id', authorize(PERMISSIONS.COMPLAINTS_READ), validate(idParamSchema), ctrl.getComplaint);
 router.post('/complaints/:id/assign', authorize(PERMISSIONS.COMPLAINTS_MANAGE), validate(assignComplaintSchema), ctrl.assignComplaint);
 router.put('/complaints/:id/status', authorize(PERMISSIONS.COMPLAINTS_MANAGE), validate(updateComplaintStatusSchema), ctrl.updateComplaintStatus);
-router.post('/complaints/:id/comments', authorize(PERMISSIONS.COMPLAINTS_READ), validate(idParamSchema), ctrl.addComplaintComment);
+router.post('/complaints/:id/comments', authorize(PERMISSIONS.COMPLAINTS_READ), validate(addComplaintCommentSchema), ctrl.addComplaintComment);
 
 // Visitors
 router.get('/visitors', authorize(PERMISSIONS.VISITORS_MANAGE), validate(paginationSchema), ctrl.getVisitors);

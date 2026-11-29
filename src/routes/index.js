@@ -7,6 +7,7 @@ import platformAdminRoutes from './platformAdmin.routes.js';
 import residentRoutes from './resident.routes.js';
 import subscriptionRoutes from './subscription.routes.js';
 import paymentRoutes from './payment.routes.js';
+import complaintRoutes from './complaint.routes.js';
 
 const router = Router();
 
@@ -24,6 +25,7 @@ export const ROUTE_MOUNTS = [
   ['/resident', residentRoutes],
   ['/subscription', subscriptionRoutes],
   ['/payment', paymentRoutes],
+  ['/complaints', complaintRoutes],
 ];
 
 ROUTE_MOUNTS.forEach(([path, subRouter]) => router.use(path, subRouter));

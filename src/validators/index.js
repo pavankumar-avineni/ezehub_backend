@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { ADDON_FEATURE_CODES, FEATURE_CODES } from '../constants/features.js';
 import { EMPLOYMENT_TYPES, EMPLOYEE_STATUSES } from '../constants/platformAccess.js';
+import { VALIDATION as COMPLAINT_RULES, ATTACHMENTS as COMPLAINT_ATTACHMENTS, STATUS_CODES as COMPLAINT_STATUS_CODES } from '../config/complaints.js';
 
 export const paginationSchema = z.object({
   query: z.object({
@@ -994,5 +995,105 @@ export const updateMyProfileSchema = z.object({
       relation: z.string().trim().max(40).optional(),
       phone: optionalDigits(10, 'Emergency phone').optional(),
     }).nullable().optional(),
+  }),
+});
+
+// ─── Complaints desk (resident app and staff) ────────────────────
+// Limits come from src/config/complaints.js, so GET /complaints/config always matches what is enforced.
+const complaintId = z.object({ id: z.string().uuid() });
+const complaintTitle = z.string().trim()
+  .min(COMPLAINT_RULES.title.minLength, `Title must be at least ${COMPLAINT_RULES.title.minLength} characters`)
+  .max(COMPLAINT_RULES.title.maxLength, `Title can be at most ${COMPLAINT_RULES.title.maxLength} characters`);
+const complaintCodeField = z.string().trim().min(1).max(60);
+
+export const listComplaintsSchema = z.object({
+  query: z.object({
+    page: z.string().optional(),
+    limit: z.string().optional(),
+    status: z.string().max(200).optional()
+      .refine((v) => !v || v.split(',').every((s) => COMPLAINT_STATUS_CODES.includes(s.trim().toUpperCase())), {
+        message: `status must be one or more of: ${COMPLAINT_STATUS_CODES.join(', ')} (comma separated)`,
+      }),
+    categoryId: complaintCodeField.optional(),
+    priority: z.enum(['LOW', 'MEDIUM', 'HIGH', 'URGENT']).optional(),
+    search: z.string().trim().max(COMPLAINT_RULES.search.maxLength).optional(),
+    sortBy: z.enum(['createdAt', 'updatedAt', 'priority']).optional(),
+    sortOrder: z.enum(['asc', 'desc']).optional(),
+    buildingId: z.string().uuid().optional(),
+    assignedStaffId: z.string().uuid().optional(),
+    residentId: z.string().uuid().optional(),
+  }),
+});
+
+export const checkComplaintDuplicateSchema = z.object({
+  body: z.object({
+    categoryId: complaintCodeField,
+    subCategoryId: complaintCodeField.optional(),
+    title: z.string().trim().max(COMPLAINT_RULES.title.maxLength).optional(),
+  }),
+});
+
+export const createComplaintTicketSchema = z.object({
+  body: z.object({
+    categoryId: complaintCodeField,
+    subCategoryId: complaintCodeField,
+    priority: z.enum(['LOW', 'MEDIUM', 'HIGH', 'URGENT']).optional(),
+    title: complaintTitle,
+    description: z.string().trim()
+      .min(COMPLAINT_RULES.description.minLength, `Description must be at least ${COMPLAINT_RULES.description.minLength} characters`)
+      .max(COMPLAINT_RULES.description.maxLength, `Description can be at most ${COMPLAINT_RULES.description.maxLength} characters`),
+    forceCreate: z.boolean().optional().default(false),
+  }),
+});
+
+export const cancelComplaintSchema = z.object({
+  params: complaintId,
+  body: z.object({
+    reason: z.string().trim().max(COMPLAINT_RULES.cancelReason.maxLength).optional(),
+  }).optional().default({}),
+});
+
+export const presignComplaintAttachmentSchema = z.object({
+  params: complaintId,
+  body: z.object({
+    fileName: z.string().trim().min(1).max(COMPLAINT_RULES.fileName.maxLength),
+    mimeType: z.string().trim().toLowerCase().min(1).max(100),
+    size: z.number().int().positive(),
+  }),
+});
+
+export const listComplaintCommentsSchema = z.object({
+  params: complaintId,
+  query: z.object({ page: z.string().optional(), limit: z.string().optional() }),
+});
+
+export const addComplaintCommentSchema = z.object({
+  params: complaintId,
+  body: z.object({
+    comment: z.string().trim()
+      .min(COMPLAINT_RULES.comment.minLength, 'Comment cannot be empty')
+      .max(COMPLAINT_RULES.comment.maxLength, `Comment can be at most ${COMPLAINT_RULES.comment.maxLength} characters`),
+    // File keys returned by the presign call. Plain strings or { fileKey } objects.
+    attachments: z.array(z.union([
+      z.string().trim().min(1).max(300),
+      z.object({ fileKey: z.string().trim().min(1).max(300) }),
+    ])).max(COMPLAINT_ATTACHMENTS.maxFilesPerComment, `At most ${COMPLAINT_ATTACHMENTS.maxFilesPerComment} files per comment`).optional().default([]),
+  }),
+});
+
+export const complaintFeedbackSchema = z.object({
+  params: complaintId,
+  body: z.object({
+    rating: z.number().int().min(COMPLAINT_RULES.rating.min).max(COMPLAINT_RULES.rating.max),
+    review: z.string().trim().max(COMPLAINT_RULES.review.maxLength).optional(),
+  }),
+});
+
+export const reopenComplaintSchema = z.object({
+  params: complaintId,
+  body: z.object({
+    reason: z.string().trim()
+      .min(COMPLAINT_RULES.reopenReason.minLength, `Reason must be at least ${COMPLAINT_RULES.reopenReason.minLength} characters`)
+      .max(COMPLAINT_RULES.reopenReason.maxLength),
   }),
 });

@@ -392,7 +392,7 @@ export const updatePaymentSettings = wrap(async (req, res) => {
 
 // Complaints
 export const createComplaint = wrap(async (req, res) => {
-  const complaint = await complaintService.create(req.tenantId, req.body);
+  const complaint = await complaintService.create(req.user, req.body);
   successResponse(res, complaint, 'Complaint created', 201);
 });
 
@@ -407,17 +407,17 @@ export const getComplaint = wrap(async (req, res) => {
 });
 
 export const assignComplaint = wrap(async (req, res) => {
-  const complaint = await complaintService.assign(req.tenantId, req.params.id, req.body.assignedStaffId);
+  const complaint = await complaintService.assign(req.user, req.params.id, req.body.assignedStaffId);
   successResponse(res, complaint, 'Complaint assigned');
 });
 
 export const updateComplaintStatus = wrap(async (req, res) => {
-  const complaint = await complaintService.updateStatus(req.tenantId, req.params.id, req.body.status, req.body.resolution);
+  const complaint = await complaintService.updateStatus(req.user, req.params.id, req.body.status, req.body.resolution);
   successResponse(res, complaint, 'Complaint status updated');
 });
 
 export const addComplaintComment = wrap(async (req, res) => {
-  const comment = await complaintService.addComment(req.tenantId, req.params.id, req.user.id, req.user.scope, req.body.comment, req.body.attachments);
+  const { comment } = await complaintService.addComment(req.user, req.params.id, req.body.comment, req.body.attachments);
   successResponse(res, comment, 'Comment added', 201);
 });
 
