@@ -1,10 +1,26 @@
 export class AppError extends Error {
-  constructor(message, statusCode = 500, errors = null) {
+  /**
+   * @param errors  list of `{ code, field, message }` items shown in `errors`
+   * @param options `{ headers }` extra response headers (for example Retry-After),
+   *                `{ data }` extra payload returned in `data` (for example the duplicate warning)
+   */
+  constructor(message, statusCode = 500, errors = null, options = {}) {
     super(message);
     this.statusCode = statusCode;
     this.errors = errors;
+    this.headers = options.headers || null;
+    this.data = options.data ?? null;
     this.isOperational = true;
     Error.captureStackTrace(this, this.constructor);
+  }
+}
+
+/** 429 with a Retry-After header telling the client how many seconds to wait. */
+export class TooManyRequestsError extends AppError {
+  constructor(message, retryAfterSeconds, code = 'RATE_LIMITED') {
+    const wait = Math.max(1, Math.ceil(retryAfterSeconds));
+    super(message, 429, [{ code, retryAfterSeconds: wait }], { headers: { 'Retry-After': String(wait) } });
+    this.retryAfterSeconds = wait;
   }
 }
 

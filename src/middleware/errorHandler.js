@@ -3,10 +3,12 @@ import logger from '../utils/logger.js';
 
 export const errorHandler = (err, req, res, _next) => {
   if (err instanceof AppError) {
+    if (err.headers) res.set(err.headers);
     return res.status(err.statusCode).json({
       success: false,
       message: err.message,
       ...(err.errors && { errors: err.errors }),
+      ...(err.data && { data: err.data }),
     });
   }
 

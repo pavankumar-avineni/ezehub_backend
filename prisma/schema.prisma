@@ -103,6 +103,10 @@ enum ComplaintStatus {
   RESOLVED
   CLOSED
   REJECTED
+  /// Withdrawn by the resident before anyone was assigned.
+  CANCELLED
+  /// Resident reopened a resolved ticket.
+  REOPENED
 }
 
 enum ComplaintPriority {
@@ -1289,13 +1293,27 @@ model Complaint {
   buildingId      String            @map("building_id")
   roomId          String?           @map("room_id")
   assignedStaffId String?           @map("assigned_staff_id")
+  /// Human readable number shown to everyone, unique per tenant (CMP-000123).
+  ticketNumber    String            @map("ticket_number")
   title           String
   description     String
+  /// Category label (kept for older screens). `categoryId` is the stable code from the complaint config.
   category        String
+  categoryId      String?           @map("category_id")
+  subCategoryId   String?           @map("sub_category_id")
   priority        ComplaintPriority @default(MEDIUM)
   status          ComplaintStatus   @default(OPEN)
   resolution      String?
   resolvedAt      DateTime?         @map("resolved_at")
+  closedAt        DateTime?         @map("closed_at")
+  cancelledAt     DateTime?         @map("cancelled_at")
+  cancelReason    String?           @map("cancel_reason")
+  reopenCount     Int               @default(0) @map("reopen_count")
+  lastReopenedAt  DateTime?         @map("last_reopened_at")
+  /// Resident rating (1-5) for the latest resolution. Cleared when the ticket is reopened.
+  rating          Int?
+  review          String?
+  feedbackAt      DateTime?         @map("feedback_at")
   createdAt       DateTime          @default(now()) @map("created_at")
   updatedAt       DateTime          @updatedAt @map("updated_at")
   deletedAt       DateTime?         @map("deleted_at")
@@ -1306,12 +1324,93 @@ model Complaint {
   room          Room?              @relation(fields: [roomId], references: [id])
   assignedStaff Staff?             @relation("AssignedStaff", fields: [assignedStaffId], references: [id])
   comments      ComplaintComment[]
+  events        ComplaintEvent[]
+  files         ComplaintAttachment[]
 
+  @@unique([tenantId, ticketNumber])
   @@index([tenantId])
   @@index([status])
   @@index([tenantId, status])
   @@index([residentId])
+  @@index([residentId, createdAt])
+  @@index([buildingId, status])
   @@map("complaints")
+}
+
+/// Status timeline of a complaint (what happened, when, and who did it).
+model ComplaintEvent {
+  id          String          @id @default(uuid())
+  complaintId String          @map("complaint_id")
+  type        String
+  fromStatus  ComplaintStatus? @map("from_status")
+  toStatus    ComplaintStatus? @map("to_status")
+  actorType   String          @map("actor_type")
+  actorId     String?         @map("actor_id")
+  actorName   String?         @map("actor_name")
+  message     String?
+  metadata    Json?
+  createdAt   DateTime        @default(now()) @map("created_at")
+
+  complaint Complaint @relation(fields: [complaintId], references: [id], onDelete: Cascade)
+
+  @@index([complaintId, createdAt])
+  @@map("complaint_events")
+}
+
+/// A file uploaded straight to cloud storage using a signed upload from the presign endpoint.
+model ComplaintAttachment {
+  id               String    @id @default(uuid())
+  tenantId         String    @map("tenant_id")
+  complaintId      String    @map("complaint_id")
+  commentId        String?   @map("comment_id")
+  /// Storage key (Cloudinary public id).
+  fileKey          String    @unique @map("file_key")
+  resourceType     String    @default("image") @map("resource_type")
+  format           String?
+  fileName         String    @map("file_name")
+  mimeType         String    @map("mime_type")
+  size             Int
+  /// PENDING = presigned, not linked yet. ATTACHED = verified and linked to a comment.
+  status           String    @default("PENDING")
+  uploadedByType   String    @map("uploaded_by_type")
+  uploadedById     String    @map("uploaded_by_id")
+  presignExpiresAt DateTime  @map("presign_expires_at")
+  attachedAt       DateTime? @map("attached_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+
+  complaint Complaint         @relation(fields: [complaintId], references: [id], onDelete: Cascade)
+  comment   ComplaintComment? @relation(fields: [commentId], references: [id], onDelete: SetNull)
+
+  @@index([complaintId, status])
+  @@index([uploadedById, createdAt])
+  @@map("complaint_attachments")
+}
+
+/// One counter per tenant for ticket numbers.
+model ComplaintSequence {
+  tenantId  String @id @map("tenant_id")
+  lastValue Int    @default(0) @map("last_value")
+
+  @@map("complaint_sequences")
+}
+
+/// Stores the outcome of requests sent with an Idempotency-Key so a retry never repeats the action.
+model IdempotencyKey {
+  id             String   @id @default(uuid())
+  scope          String
+  key            String
+  requestHash    String   @map("request_hash")
+  /// IN_PROGRESS while the first request runs, COMPLETED once its response is stored.
+  status         String   @default("IN_PROGRESS")
+  responseStatus Int?     @map("response_status")
+  responseBody   Json?    @map("response_body")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @default(now()) @updatedAt @map("updated_at")
+  expiresAt      DateTime @map("expires_at")
+
+  @@unique([scope, key])
+  @@index([expiresAt])
+  @@map("idempotency_keys")
 }
 
 model ComplaintComment {
@@ -1320,12 +1419,15 @@ model ComplaintComment {
   userId      String   @map("user_id")
   userType    String   @map("user_type")
   comment     String
+  /// Legacy list of file URLs. New files are rows in complaint_attachments.
   attachments Json     @default("[]")
   createdAt   DateTime @default(now()) @map("created_at")
 
-  complaint Complaint @relation(fields: [complaintId], references: [id], onDelete: Cascade)
+  complaint Complaint             @relation(fields: [complaintId], references: [id], onDelete: Cascade)
+  files     ComplaintAttachment[]
 
   @@index([complaintId])
+  @@index([userId, createdAt])
   @@map("complaint_comments")
 }
 
