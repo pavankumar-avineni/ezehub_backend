@@ -1,11 +1,11 @@
+-- CreateSchema
+CREATE SCHEMA IF NOT EXISTS "public";
+
 -- CreateEnum
 CREATE TYPE "UserScope" AS ENUM ('PLATFORM', 'TENANT');
 
 -- CreateEnum
 CREATE TYPE "TenantStatus" AS ENUM ('PENDING', 'ACTIVE', 'ON_HOLD', 'SUSPENDED', 'DISMISSED', 'CANCELLED');
-
--- CreateEnum
-CREATE TYPE "SubscriptionPlan" AS ENUM ('STARTER', 'GROWTH', 'BUSINESS', 'ENTERPRISE');
 
 -- CreateEnum
 CREATE TYPE "SubscriptionStatus" AS ENUM ('ACTIVE', 'EXPIRED', 'CANCELLED', 'TRIAL');
@@ -35,7 +35,7 @@ CREATE TYPE "PaymentStatus" AS ENUM ('PENDING', 'PARTIAL', 'PAID', 'OVERDUE', 'C
 CREATE TYPE "PaymentMethod" AS ENUM ('CASH', 'UPI', 'BANK_TRANSFER', 'CARD', 'CHEQUE', 'ONLINE');
 
 -- CreateEnum
-CREATE TYPE "ComplaintStatus" AS ENUM ('OPEN', 'ASSIGNED', 'IN_PROGRESS', 'RESOLVED', 'CLOSED', 'REJECTED');
+CREATE TYPE "ComplaintStatus" AS ENUM ('OPEN', 'ASSIGNED', 'IN_PROGRESS', 'RESOLVED', 'CLOSED', 'REJECTED', 'CANCELLED', 'REOPENED');
 
 -- CreateEnum
 CREATE TYPE "ComplaintPriority" AS ENUM ('LOW', 'MEDIUM', 'HIGH', 'URGENT');
@@ -54,6 +54,21 @@ CREATE TYPE "LeaveStatus" AS ENUM ('PENDING', 'APPROVED', 'REJECTED', 'CANCELLED
 
 -- CreateEnum
 CREATE TYPE "InventoryCondition" AS ENUM ('NEW', 'GOOD', 'FAIR', 'POOR', 'DAMAGED', 'DISPOSED');
+
+-- CreateEnum
+CREATE TYPE "InventoryStatus" AS ENUM ('IN_USE', 'IN_STORAGE', 'UNDER_REPAIR', 'LOST', 'DISPOSED');
+
+-- CreateEnum
+CREATE TYPE "InventoryServiceType" AS ENUM ('REPAIR', 'SERVICE', 'INSPECTION');
+
+-- CreateEnum
+CREATE TYPE "InventoryServiceStatus" AS ENUM ('OPEN', 'COMPLETED', 'CANCELLED');
+
+-- CreateEnum
+CREATE TYPE "InventoryAuditStatus" AS ENUM ('IN_PROGRESS', 'COMPLETED', 'CANCELLED');
+
+-- CreateEnum
+CREATE TYPE "InventoryAuditResult" AS ENUM ('PENDING', 'FOUND', 'MISSING', 'UNEXPECTED');
 
 -- CreateEnum
 CREATE TYPE "TransactionType" AS ENUM ('INCOME', 'EXPENSE');
@@ -77,6 +92,15 @@ CREATE TYPE "MaintenanceStatus" AS ENUM ('PENDING', 'SCHEDULED', 'IN_PROGRESS', 
 CREATE TYPE "AgreementStatus" AS ENUM ('DRAFT', 'ACTIVE', 'EXPIRED', 'TERMINATED');
 
 -- CreateEnum
+CREATE TYPE "EmploymentType" AS ENUM ('FULL_TIME', 'PART_TIME', 'CONTRACT', 'INTERN');
+
+-- CreateEnum
+CREATE TYPE "EmployeeStatus" AS ENUM ('ACTIVE', 'ON_LEAVE', 'EXITED');
+
+-- CreateEnum
+CREATE TYPE "FeaturePriceType" AS ENUM ('PER_BED', 'FLAT');
+
+-- CreateEnum
 CREATE TYPE "DiscountType" AS ENUM ('FLAT', 'PERCENTAGE');
 
 -- CreateEnum
@@ -87,31 +111,100 @@ CREATE TYPE "MealType" AS ENUM ('BREAKFAST', 'LUNCH', 'SNACKS', 'DINNER');
 
 -- CreateTable
 CREATE TABLE "platform_users" (
-    "id" TEXT NOT NULL,
+    "id" BIGSERIAL NOT NULL,
     "email" TEXT NOT NULL,
     "password_hash" TEXT NOT NULL,
     "first_name" TEXT NOT NULL,
     "last_name" TEXT NOT NULL,
     "phone" TEXT,
     "avatar" TEXT,
-    "role_id" TEXT NOT NULL,
+    "role_id" BIGINT NOT NULL,
     "is_active" BOOLEAN NOT NULL DEFAULT true,
     "last_login_at" TIMESTAMP(3),
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL,
     "deleted_at" TIMESTAMP(3),
+    "employee_code" TEXT,
+    "personal_email" TEXT,
+    "personal_phone" TEXT,
+    "department" TEXT,
+    "designation" TEXT,
+    "reports_to_id" BIGINT,
+    "joining_date" DATE,
+    "employment_type" "EmploymentType" NOT NULL DEFAULT 'FULL_TIME',
+    "address" TEXT,
+    "city" TEXT,
+    "state" TEXT,
+    "pincode" TEXT,
+    "emergency_contact" JSONB NOT NULL DEFAULT '{}',
+    "id_proof_type" TEXT,
+    "id_proof_number" TEXT,
+    "employee_status" "EmployeeStatus" NOT NULL DEFAULT 'ACTIVE',
+    "exit_date" DATE,
+    "exit_reason" TEXT,
+    "notes" TEXT,
+    "must_change_password" BOOLEAN NOT NULL DEFAULT false,
+    "password_changed_at" TIMESTAMP(3),
+    "sessions_valid_after" TIMESTAMP(3),
+    "created_by_id" BIGINT,
 
     CONSTRAINT "platform_users_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
+CREATE TABLE "platform_login_history" (
+    "id" BIGSERIAL NOT NULL,
+    "platform_user_id" BIGINT,
+    "email" TEXT NOT NULL,
+    "success" BOOLEAN NOT NULL,
+    "failure_reason" TEXT,
+    "ip_address" TEXT,
+    "user_agent" TEXT,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "platform_login_history_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "platform_activity_logs" (
+    "id" BIGSERIAL NOT NULL,
+    "actor_id" BIGINT,
+    "actor_name" TEXT,
+    "actor_email" TEXT,
+    "event" TEXT NOT NULL,
+    "entity" TEXT NOT NULL,
+    "entity_id" TEXT,
+    "tenant_id" BIGINT,
+    "summary" TEXT NOT NULL,
+    "details" JSONB,
+    "ip_address" TEXT,
+    "user_agent" TEXT,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "platform_activity_logs_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "tenant_assignment_history" (
+    "id" BIGSERIAL NOT NULL,
+    "tenant_id" BIGINT NOT NULL,
+    "from_user_id" BIGINT,
+    "to_user_id" BIGINT,
+    "reason" TEXT,
+    "assigned_by_id" BIGINT,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "tenant_assignment_history_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "roles" (
-    "id" TEXT NOT NULL,
+    "id" BIGSERIAL NOT NULL,
     "name" TEXT NOT NULL,
-    "slug" TEXT NOT NULL,
+    "code" TEXT NOT NULL,
     "description" TEXT,
     "scope" "UserScope" NOT NULL,
-    "tenant_id" TEXT,
+    "tenant_id" BIGINT,
     "is_system" BOOLEAN NOT NULL DEFAULT false,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL,
@@ -122,9 +215,9 @@ CREATE TABLE "roles" (
 
 -- CreateTable
 CREATE TABLE "permissions" (
-    "id" TEXT NOT NULL,
+    "id" BIGSERIAL NOT NULL,
     "name" TEXT NOT NULL,
-    "slug" TEXT NOT NULL,
+    "code" TEXT NOT NULL,
     "module" TEXT NOT NULL,
     "description" TEXT,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -134,18 +227,17 @@ CREATE TABLE "permissions" (
 
 -- CreateTable
 CREATE TABLE "role_permissions" (
-    "id" TEXT NOT NULL,
-    "role_id" TEXT NOT NULL,
-    "permission_id" TEXT NOT NULL,
+    "id" BIGSERIAL NOT NULL,
+    "role_id" BIGINT NOT NULL,
+    "permission_id" BIGINT NOT NULL,
 
     CONSTRAINT "role_permissions_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
 CREATE TABLE "tenants" (
-    "id" TEXT NOT NULL,
+    "id" BIGSERIAL NOT NULL,
     "name" TEXT NOT NULL,
-    "slug" TEXT NOT NULL,
     "email" TEXT NOT NULL,
     "phone" TEXT,
     "logo" TEXT,
@@ -162,6 +254,9 @@ CREATE TABLE "tenants" (
     "settings" JSONB NOT NULL DEFAULT '{}',
     "activated_at" TIMESTAMP(3),
     "suspended_at" TIMESTAMP(3),
+    "created_by_id" BIGINT,
+    "account_manager_id" BIGINT,
+    "account_manager_assigned_at" TIMESTAMP(3),
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL,
     "deleted_at" TIMESTAMP(3),
@@ -171,16 +266,11 @@ CREATE TABLE "tenants" (
 
 -- CreateTable
 CREATE TABLE "subscriptions" (
-    "id" TEXT NOT NULL,
-    "tenant_id" TEXT NOT NULL,
-    "plan" "SubscriptionPlan" NOT NULL,
+    "id" BIGSERIAL NOT NULL,
+    "tenant_id" BIGINT NOT NULL,
     "status" "SubscriptionStatus" NOT NULL DEFAULT 'TRIAL',
-    "building_limit" INTEGER NOT NULL,
-    "device_limit" INTEGER NOT NULL DEFAULT 5,
-    "api_access" BOOLEAN NOT NULL DEFAULT false,
-    "white_label" BOOLEAN NOT NULL DEFAULT false,
-    "priority_support" BOOLEAN NOT NULL DEFAULT false,
-    "price" DECIMAL(12,2) NOT NULL,
+    "rate_per_bed" DECIMAL(10,2) NOT NULL DEFAULT 20,
+    "is_custom_rate" BOOLEAN NOT NULL DEFAULT false,
     "billing_cycle" TEXT NOT NULL DEFAULT 'monthly',
     "start_date" TIMESTAMP(3) NOT NULL,
     "end_date" TIMESTAMP(3),
@@ -192,12 +282,93 @@ CREATE TABLE "subscriptions" (
 );
 
 -- CreateTable
+CREATE TABLE "subscription_rate_history" (
+    "id" BIGSERIAL NOT NULL,
+    "tenant_id" BIGINT NOT NULL,
+    "subscription_id" BIGINT NOT NULL,
+    "old_rate" DECIMAL(10,2),
+    "new_rate" DECIMAL(10,2) NOT NULL,
+    "is_custom_rate" BOOLEAN NOT NULL,
+    "reason" TEXT,
+    "changed_by" BIGINT,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "subscription_rate_history_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "billing_settings" (
+    "id" BIGINT NOT NULL DEFAULT 1,
+    "default_rate_per_bed" DECIMAL(10,2) NOT NULL DEFAULT 20,
+    "trial_days" INTEGER NOT NULL DEFAULT 15,
+    "tax_percent" DECIMAL(5,2) NOT NULL DEFAULT 0,
+    "default_features" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "updated_by" BIGINT,
+    "updated_at" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "billing_settings_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "features" (
+    "id" BIGSERIAL NOT NULL,
+    "code" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "description" TEXT,
+    "group" TEXT NOT NULL,
+    "is_core" BOOLEAN NOT NULL DEFAULT false,
+    "price" DECIMAL(10,2) NOT NULL DEFAULT 0,
+    "price_type" "FeaturePriceType" NOT NULL DEFAULT 'PER_BED',
+    "is_active" BOOLEAN NOT NULL DEFAULT true,
+    "sort_order" INTEGER NOT NULL DEFAULT 0,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "features_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "tenant_features" (
+    "id" BIGSERIAL NOT NULL,
+    "tenant_id" BIGINT NOT NULL,
+    "feature_id" BIGINT NOT NULL,
+    "is_enabled" BOOLEAN NOT NULL DEFAULT true,
+    "custom_price" DECIMAL(10,2),
+    "enabled_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "disabled_at" TIMESTAMP(3),
+    "enabled_by" BIGINT,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "tenant_features_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "feature_change_logs" (
+    "id" BIGSERIAL NOT NULL,
+    "tenant_id" BIGINT,
+    "feature_code" TEXT NOT NULL,
+    "action" TEXT NOT NULL,
+    "old_value" JSONB,
+    "new_value" JSONB,
+    "reason" TEXT,
+    "changed_by" BIGINT,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "feature_change_logs_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "billing_invoices" (
-    "id" TEXT NOT NULL,
-    "subscription_id" TEXT NOT NULL,
-    "tenant_id" TEXT NOT NULL,
+    "id" BIGSERIAL NOT NULL,
+    "subscription_id" BIGINT NOT NULL,
+    "tenant_id" BIGINT NOT NULL,
     "invoice_number" TEXT NOT NULL,
-    "plan" TEXT NOT NULL,
+    "plan" TEXT,
+    "bed_count" INTEGER,
+    "rate_per_bed" DECIMAL(10,2),
+    "tax_percent" DECIMAL(5,2) NOT NULL DEFAULT 0,
+    "line_items" JSONB,
     "amount" DECIMAL(12,2) NOT NULL,
     "tax" DECIMAL(12,2) NOT NULL DEFAULT 0,
     "total" DECIMAL(12,2) NOT NULL,
@@ -207,11 +378,11 @@ CREATE TABLE "billing_invoices" (
     "due_date" TIMESTAMP(3) NOT NULL,
     "paid_at" TIMESTAMP(3),
     "payment_method" TEXT,
-    "transaction_id" TEXT,
+    "transaction_id" BIGINT,
     "payment_proof_url" TEXT,
     "notes" TEXT,
-    "created_by" TEXT,
-    "confirmed_by" TEXT,
+    "created_by" BIGINT,
+    "confirmed_by" BIGINT,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "billing_invoices_pkey" PRIMARY KEY ("id")
@@ -219,8 +390,8 @@ CREATE TABLE "billing_invoices" (
 
 -- CreateTable
 CREATE TABLE "devices" (
-    "id" TEXT NOT NULL,
-    "tenant_id" TEXT NOT NULL,
+    "id" BIGSERIAL NOT NULL,
+    "tenant_id" BIGINT NOT NULL,
     "name" TEXT NOT NULL,
     "device_id" TEXT NOT NULL,
     "type" TEXT NOT NULL,
@@ -236,15 +407,15 @@ CREATE TABLE "devices" (
 
 -- CreateTable
 CREATE TABLE "tenant_users" (
-    "id" TEXT NOT NULL,
-    "tenant_id" TEXT NOT NULL,
+    "id" BIGSERIAL NOT NULL,
+    "tenant_id" BIGINT NOT NULL,
     "email" TEXT NOT NULL,
     "password_hash" TEXT NOT NULL,
     "first_name" TEXT NOT NULL,
     "last_name" TEXT NOT NULL,
     "phone" TEXT,
     "avatar" TEXT,
-    "role_id" TEXT NOT NULL,
+    "role_id" BIGINT NOT NULL,
     "is_active" BOOLEAN NOT NULL DEFAULT true,
     "last_login_at" TIMESTAMP(3),
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -256,11 +427,11 @@ CREATE TABLE "tenant_users" (
 
 -- CreateTable
 CREATE TABLE "refresh_tokens" (
-    "id" TEXT NOT NULL,
+    "id" BIGSERIAL NOT NULL,
     "token" TEXT NOT NULL,
-    "platform_user_id" TEXT,
-    "tenant_user_id" TEXT,
-    "resident_id" TEXT,
+    "platform_user_id" BIGINT,
+    "tenant_user_id" BIGINT,
+    "resident_id" BIGINT,
     "expires_at" TIMESTAMP(3) NOT NULL,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "revoked_at" TIMESTAMP(3),
@@ -270,10 +441,9 @@ CREATE TABLE "refresh_tokens" (
 
 -- CreateTable
 CREATE TABLE "building_types" (
-    "id" TEXT NOT NULL,
-    "tenant_id" TEXT,
+    "id" BIGSERIAL NOT NULL,
+    "tenant_id" BIGINT,
     "name" TEXT NOT NULL,
-    "slug" TEXT NOT NULL,
     "description" TEXT,
     "config" JSONB NOT NULL DEFAULT '{}',
     "is_system" BOOLEAN NOT NULL DEFAULT false,
@@ -287,9 +457,9 @@ CREATE TABLE "building_types" (
 
 -- CreateTable
 CREATE TABLE "buildings" (
-    "id" TEXT NOT NULL,
-    "tenant_id" TEXT NOT NULL,
-    "building_type_id" TEXT NOT NULL,
+    "id" BIGSERIAL NOT NULL,
+    "tenant_id" BIGINT NOT NULL,
+    "building_type_id" BIGINT NOT NULL,
     "name" TEXT NOT NULL,
     "code" TEXT NOT NULL,
     "address" TEXT NOT NULL,
@@ -311,9 +481,9 @@ CREATE TABLE "buildings" (
 
 -- CreateTable
 CREATE TABLE "floors" (
-    "id" TEXT NOT NULL,
-    "building_id" TEXT NOT NULL,
-    "tenant_id" TEXT NOT NULL,
+    "id" BIGSERIAL NOT NULL,
+    "building_id" BIGINT NOT NULL,
+    "tenant_id" BIGINT NOT NULL,
     "name" TEXT NOT NULL,
     "number" INTEGER NOT NULL,
     "total_rooms" INTEGER NOT NULL DEFAULT 0,
@@ -327,10 +497,10 @@ CREATE TABLE "floors" (
 
 -- CreateTable
 CREATE TABLE "rooms" (
-    "id" TEXT NOT NULL,
-    "floor_id" TEXT NOT NULL,
-    "building_id" TEXT NOT NULL,
-    "tenant_id" TEXT NOT NULL,
+    "id" BIGSERIAL NOT NULL,
+    "floor_id" BIGINT NOT NULL,
+    "building_id" BIGINT NOT NULL,
+    "tenant_id" BIGINT NOT NULL,
     "name" TEXT NOT NULL,
     "number" TEXT NOT NULL,
     "type" TEXT,
@@ -348,10 +518,10 @@ CREATE TABLE "rooms" (
 
 -- CreateTable
 CREATE TABLE "beds" (
-    "id" TEXT NOT NULL,
-    "room_id" TEXT NOT NULL,
-    "building_id" TEXT NOT NULL,
-    "tenant_id" TEXT NOT NULL,
+    "id" BIGSERIAL NOT NULL,
+    "room_id" BIGINT NOT NULL,
+    "building_id" BIGINT NOT NULL,
+    "tenant_id" BIGINT NOT NULL,
     "label" TEXT NOT NULL,
     "rent_amount" DECIMAL(12,2) NOT NULL DEFAULT 0,
     "status" "BedStatus" NOT NULL DEFAULT 'AVAILABLE',
@@ -365,9 +535,9 @@ CREATE TABLE "beds" (
 
 -- CreateTable
 CREATE TABLE "residents" (
-    "id" TEXT NOT NULL,
-    "tenant_id" TEXT NOT NULL,
-    "bed_id" TEXT,
+    "id" BIGSERIAL NOT NULL,
+    "tenant_id" BIGINT NOT NULL,
+    "bed_id" BIGINT,
     "first_name" TEXT NOT NULL,
     "last_name" TEXT NOT NULL,
     "email" TEXT,
@@ -407,9 +577,9 @@ CREATE TABLE "residents" (
 
 -- CreateTable
 CREATE TABLE "agreements" (
-    "id" TEXT NOT NULL,
-    "tenant_id" TEXT NOT NULL,
-    "resident_id" TEXT NOT NULL,
+    "id" BIGSERIAL NOT NULL,
+    "tenant_id" BIGINT NOT NULL,
+    "resident_id" BIGINT NOT NULL,
     "start_date" TIMESTAMP(3) NOT NULL,
     "end_date" TIMESTAMP(3) NOT NULL,
     "rent_amount" DECIMAL(12,2) NOT NULL,
@@ -427,11 +597,11 @@ CREATE TABLE "agreements" (
 
 -- CreateTable
 CREATE TABLE "transfer_history" (
-    "id" TEXT NOT NULL,
-    "tenant_id" TEXT NOT NULL,
-    "resident_id" TEXT NOT NULL,
-    "from_bed_id" TEXT,
-    "to_bed_id" TEXT NOT NULL,
+    "id" BIGSERIAL NOT NULL,
+    "tenant_id" BIGINT NOT NULL,
+    "resident_id" BIGINT NOT NULL,
+    "from_bed_id" BIGINT,
+    "to_bed_id" BIGINT NOT NULL,
     "reason" TEXT,
     "transferred_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -441,11 +611,11 @@ CREATE TABLE "transfer_history" (
 
 -- CreateTable
 CREATE TABLE "staff" (
-    "id" TEXT NOT NULL,
-    "tenant_id" TEXT NOT NULL,
-    "tenant_user_id" TEXT,
-    "building_id" TEXT,
-    "role_id" TEXT NOT NULL,
+    "id" BIGSERIAL NOT NULL,
+    "tenant_id" BIGINT NOT NULL,
+    "tenant_user_id" BIGINT,
+    "building_id" BIGINT,
+    "role_id" BIGINT NOT NULL,
     "employee_code" TEXT NOT NULL,
     "first_name" TEXT NOT NULL,
     "last_name" TEXT NOT NULL,
@@ -467,9 +637,9 @@ CREATE TABLE "staff" (
 
 -- CreateTable
 CREATE TABLE "attendance" (
-    "id" TEXT NOT NULL,
-    "tenant_id" TEXT NOT NULL,
-    "staff_id" TEXT NOT NULL,
+    "id" BIGSERIAL NOT NULL,
+    "tenant_id" BIGINT NOT NULL,
+    "staff_id" BIGINT NOT NULL,
     "date" DATE NOT NULL,
     "check_in" TIMESTAMP(3),
     "check_out" TIMESTAMP(3),
@@ -482,14 +652,14 @@ CREATE TABLE "attendance" (
 
 -- CreateTable
 CREATE TABLE "leave_requests" (
-    "id" TEXT NOT NULL,
-    "tenant_id" TEXT NOT NULL,
-    "staff_id" TEXT NOT NULL,
+    "id" BIGSERIAL NOT NULL,
+    "tenant_id" BIGINT NOT NULL,
+    "staff_id" BIGINT NOT NULL,
     "start_date" DATE NOT NULL,
     "end_date" DATE NOT NULL,
     "reason" TEXT NOT NULL,
     "status" "LeaveStatus" NOT NULL DEFAULT 'PENDING',
-    "approved_by" TEXT,
+    "approved_by" BIGINT,
     "approved_at" TIMESTAMP(3),
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL,
@@ -499,19 +669,33 @@ CREATE TABLE "leave_requests" (
 
 -- CreateTable
 CREATE TABLE "inventory_items" (
-    "id" TEXT NOT NULL,
-    "tenant_id" TEXT NOT NULL,
-    "building_id" TEXT NOT NULL,
-    "room_id" TEXT,
+    "id" BIGSERIAL NOT NULL,
+    "tenant_id" BIGINT NOT NULL,
+    "building_id" BIGINT NOT NULL,
+    "room_id" BIGINT,
+    "assigned_resident_id" BIGINT,
     "name" TEXT NOT NULL,
     "category" TEXT NOT NULL,
     "unique_code" TEXT NOT NULL,
     "qr_code" TEXT,
+    "serial_number" TEXT,
+    "brand" TEXT,
+    "model" TEXT,
+    "vendor" TEXT,
+    "invoice_number" TEXT,
     "purchase_date" TIMESTAMP(3),
     "purchase_price" DECIMAL(12,2),
+    "salvage_value" DECIMAL(12,2),
+    "useful_life_years" INTEGER,
     "warranty_until" TIMESTAMP(3),
+    "last_service_date" TIMESTAMP(3),
+    "next_service_date" TIMESTAMP(3),
     "condition" "InventoryCondition" NOT NULL DEFAULT 'NEW',
+    "status" "InventoryStatus" NOT NULL DEFAULT 'IN_USE',
     "notes" TEXT,
+    "disposed_at" TIMESTAMP(3),
+    "disposal_reason" TEXT,
+    "disposal_value" DECIMAL(12,2),
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL,
     "deleted_at" TIMESTAMP(3),
@@ -521,24 +705,100 @@ CREATE TABLE "inventory_items" (
 
 -- CreateTable
 CREATE TABLE "inventory_history" (
-    "id" TEXT NOT NULL,
-    "inventory_item_id" TEXT NOT NULL,
+    "id" BIGSERIAL NOT NULL,
+    "inventory_item_id" BIGINT NOT NULL,
     "action" TEXT NOT NULL,
-    "from_room_id" TEXT,
-    "to_room_id" TEXT,
+    "from_building_id" BIGINT,
+    "to_building_id" BIGINT,
+    "from_room_id" BIGINT,
+    "to_room_id" BIGINT,
+    "resident_id" BIGINT,
     "condition" "InventoryCondition" NOT NULL,
+    "status" "InventoryStatus",
     "notes" TEXT,
-    "performed_by" TEXT,
+    "performed_by" BIGINT,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "inventory_history_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
+CREATE TABLE "inventory_attachments" (
+    "id" BIGSERIAL NOT NULL,
+    "tenant_id" BIGINT NOT NULL,
+    "inventory_item_id" BIGINT NOT NULL,
+    "kind" TEXT NOT NULL DEFAULT 'IMAGE',
+    "name" TEXT NOT NULL,
+    "url" TEXT NOT NULL,
+    "public_id" TEXT,
+    "size" INTEGER,
+    "mime_type" TEXT,
+    "uploaded_by" BIGINT,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "deleted_at" TIMESTAMP(3),
+
+    CONSTRAINT "inventory_attachments_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "inventory_service_logs" (
+    "id" BIGSERIAL NOT NULL,
+    "tenant_id" BIGINT NOT NULL,
+    "inventory_item_id" BIGINT NOT NULL,
+    "type" "InventoryServiceType" NOT NULL DEFAULT 'REPAIR',
+    "status" "InventoryServiceStatus" NOT NULL DEFAULT 'OPEN',
+    "description" TEXT NOT NULL,
+    "vendor" TEXT,
+    "cost" DECIMAL(12,2),
+    "opened_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "completed_at" TIMESTAMP(3),
+    "next_service_date" TIMESTAMP(3),
+    "previous_status" "InventoryStatus",
+    "resolution" TEXT,
+    "created_by" BIGINT,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "inventory_service_logs_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "inventory_audits" (
+    "id" BIGSERIAL NOT NULL,
+    "tenant_id" BIGINT NOT NULL,
+    "building_id" BIGINT NOT NULL,
+    "room_id" BIGINT,
+    "title" TEXT NOT NULL,
+    "status" "InventoryAuditStatus" NOT NULL DEFAULT 'IN_PROGRESS',
+    "notes" TEXT,
+    "started_by" BIGINT,
+    "started_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "completed_at" TIMESTAMP(3),
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "inventory_audits_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "inventory_audit_items" (
+    "id" BIGSERIAL NOT NULL,
+    "audit_id" BIGINT NOT NULL,
+    "inventory_item_id" BIGINT NOT NULL,
+    "result" "InventoryAuditResult" NOT NULL DEFAULT 'PENDING',
+    "expected_room_id" BIGINT,
+    "found_room_id" BIGINT,
+    "scanned_at" TIMESTAMP(3),
+    "notes" TEXT,
+
+    CONSTRAINT "inventory_audit_items_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "rent_charges" (
-    "id" TEXT NOT NULL,
-    "tenant_id" TEXT NOT NULL,
-    "resident_id" TEXT NOT NULL,
+    "id" BIGSERIAL NOT NULL,
+    "tenant_id" BIGINT NOT NULL,
+    "resident_id" BIGINT NOT NULL,
     "month" INTEGER NOT NULL,
     "year" INTEGER NOT NULL,
     "rent_amount" DECIMAL(12,2) NOT NULL DEFAULT 0,
@@ -564,18 +824,18 @@ CREATE TABLE "rent_charges" (
 
 -- CreateTable
 CREATE TABLE "payments" (
-    "id" TEXT NOT NULL,
-    "tenant_id" TEXT NOT NULL,
-    "resident_id" TEXT NOT NULL,
-    "rent_charge_id" TEXT,
+    "id" BIGSERIAL NOT NULL,
+    "tenant_id" BIGINT NOT NULL,
+    "resident_id" BIGINT NOT NULL,
+    "rent_charge_id" BIGINT,
     "amount" DECIMAL(12,2) NOT NULL,
     "method" "PaymentMethod" NOT NULL,
     "status" "PaymentStatus" NOT NULL DEFAULT 'PAID',
-    "transaction_id" TEXT,
+    "transaction_id" BIGINT,
     "receipt_number" TEXT,
     "payment_proof_url" TEXT,
     "notes" TEXT,
-    "confirmed_by" TEXT,
+    "confirmed_by" BIGINT,
     "confirmed_at" TIMESTAMP(3),
     "rejected_reason" TEXT,
     "paid_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -586,10 +846,10 @@ CREATE TABLE "payments" (
 
 -- CreateTable
 CREATE TABLE "invoices" (
-    "id" TEXT NOT NULL,
-    "tenant_id" TEXT NOT NULL,
+    "id" BIGSERIAL NOT NULL,
+    "tenant_id" BIGINT NOT NULL,
     "invoice_number" TEXT NOT NULL,
-    "resident_id" TEXT,
+    "resident_id" BIGINT,
     "items" JSONB NOT NULL DEFAULT '[]',
     "subtotal" DECIMAL(12,2) NOT NULL,
     "tax" DECIMAL(12,2) NOT NULL DEFAULT 0,
@@ -606,19 +866,30 @@ CREATE TABLE "invoices" (
 
 -- CreateTable
 CREATE TABLE "complaints" (
-    "id" TEXT NOT NULL,
-    "tenant_id" TEXT NOT NULL,
-    "resident_id" TEXT NOT NULL,
-    "building_id" TEXT NOT NULL,
-    "room_id" TEXT,
-    "assigned_staff_id" TEXT,
+    "id" BIGSERIAL NOT NULL,
+    "tenant_id" BIGINT NOT NULL,
+    "resident_id" BIGINT NOT NULL,
+    "building_id" BIGINT NOT NULL,
+    "room_id" BIGINT,
+    "assigned_staff_id" BIGINT,
+    "ticket_number" TEXT NOT NULL,
     "title" TEXT NOT NULL,
     "description" TEXT NOT NULL,
     "category" TEXT NOT NULL,
+    "category_id" TEXT,
+    "sub_category_id" TEXT,
     "priority" "ComplaintPriority" NOT NULL DEFAULT 'MEDIUM',
     "status" "ComplaintStatus" NOT NULL DEFAULT 'OPEN',
     "resolution" TEXT,
     "resolved_at" TIMESTAMP(3),
+    "closed_at" TIMESTAMP(3),
+    "cancelled_at" TIMESTAMP(3),
+    "cancel_reason" TEXT,
+    "reopen_count" INTEGER NOT NULL DEFAULT 0,
+    "last_reopened_at" TIMESTAMP(3),
+    "rating" INTEGER,
+    "review" TEXT,
+    "feedback_at" TIMESTAMP(3),
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL,
     "deleted_at" TIMESTAMP(3),
@@ -627,10 +898,73 @@ CREATE TABLE "complaints" (
 );
 
 -- CreateTable
+CREATE TABLE "complaint_events" (
+    "id" BIGSERIAL NOT NULL,
+    "complaint_id" BIGINT NOT NULL,
+    "type" TEXT NOT NULL,
+    "from_status" "ComplaintStatus",
+    "to_status" "ComplaintStatus",
+    "actor_type" TEXT NOT NULL,
+    "actor_id" BIGINT,
+    "actor_name" TEXT,
+    "message" TEXT,
+    "metadata" JSONB,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "complaint_events_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "complaint_attachments" (
+    "id" BIGSERIAL NOT NULL,
+    "tenant_id" BIGINT NOT NULL,
+    "complaint_id" BIGINT NOT NULL,
+    "comment_id" BIGINT,
+    "file_key" TEXT NOT NULL,
+    "resource_type" TEXT NOT NULL DEFAULT 'image',
+    "format" TEXT,
+    "file_name" TEXT NOT NULL,
+    "mime_type" TEXT NOT NULL,
+    "size" INTEGER NOT NULL,
+    "status" TEXT NOT NULL DEFAULT 'PENDING',
+    "uploaded_by_type" TEXT NOT NULL,
+    "uploaded_by_id" BIGINT NOT NULL,
+    "presign_expires_at" TIMESTAMP(3) NOT NULL,
+    "attached_at" TIMESTAMP(3),
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "complaint_attachments_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "complaint_sequences" (
+    "tenant_id" BIGINT NOT NULL,
+    "last_value" INTEGER NOT NULL DEFAULT 0,
+
+    CONSTRAINT "complaint_sequences_pkey" PRIMARY KEY ("tenant_id")
+);
+
+-- CreateTable
+CREATE TABLE "idempotency_keys" (
+    "id" BIGSERIAL NOT NULL,
+    "scope" TEXT NOT NULL,
+    "key" TEXT NOT NULL,
+    "request_hash" TEXT NOT NULL,
+    "status" TEXT NOT NULL DEFAULT 'IN_PROGRESS',
+    "response_status" INTEGER,
+    "response_body" JSONB,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "expires_at" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "idempotency_keys_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "complaint_comments" (
-    "id" TEXT NOT NULL,
-    "complaint_id" TEXT NOT NULL,
-    "user_id" TEXT NOT NULL,
+    "id" BIGSERIAL NOT NULL,
+    "complaint_id" BIGINT NOT NULL,
+    "user_id" BIGINT NOT NULL,
     "user_type" TEXT NOT NULL,
     "comment" TEXT NOT NULL,
     "attachments" JSONB NOT NULL DEFAULT '[]',
@@ -641,16 +975,16 @@ CREATE TABLE "complaint_comments" (
 
 -- CreateTable
 CREATE TABLE "visitors" (
-    "id" TEXT NOT NULL,
-    "tenant_id" TEXT NOT NULL,
-    "building_id" TEXT NOT NULL,
+    "id" BIGSERIAL NOT NULL,
+    "tenant_id" BIGINT NOT NULL,
+    "building_id" BIGINT NOT NULL,
     "name" TEXT NOT NULL,
     "phone" TEXT NOT NULL,
     "email" TEXT,
     "purpose" TEXT NOT NULL,
     "host_name" TEXT,
     "host_phone" TEXT,
-    "resident_id" TEXT,
+    "resident_id" BIGINT,
     "id_proof_type" TEXT,
     "id_proof_number" TEXT,
     "vehicle_number" TEXT,
@@ -668,9 +1002,9 @@ CREATE TABLE "visitors" (
 
 -- CreateTable
 CREATE TABLE "income_records" (
-    "id" TEXT NOT NULL,
-    "tenant_id" TEXT NOT NULL,
-    "building_id" TEXT,
+    "id" BIGSERIAL NOT NULL,
+    "tenant_id" BIGINT NOT NULL,
+    "building_id" BIGINT,
     "category" TEXT NOT NULL,
     "amount" DECIMAL(12,2) NOT NULL,
     "description" TEXT,
@@ -684,9 +1018,9 @@ CREATE TABLE "income_records" (
 
 -- CreateTable
 CREATE TABLE "expense_records" (
-    "id" TEXT NOT NULL,
-    "tenant_id" TEXT NOT NULL,
-    "building_id" TEXT,
+    "id" BIGSERIAL NOT NULL,
+    "tenant_id" BIGINT NOT NULL,
+    "building_id" BIGINT,
     "category" TEXT NOT NULL,
     "amount" DECIMAL(12,2) NOT NULL,
     "description" TEXT,
@@ -700,8 +1034,8 @@ CREATE TABLE "expense_records" (
 
 -- CreateTable
 CREATE TABLE "expense_categories" (
-    "id" TEXT NOT NULL,
-    "tenant_id" TEXT,
+    "id" BIGSERIAL NOT NULL,
+    "tenant_id" BIGINT,
     "name" TEXT NOT NULL,
     "is_system" BOOLEAN NOT NULL DEFAULT false,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -711,11 +1045,11 @@ CREATE TABLE "expense_categories" (
 
 -- CreateTable
 CREATE TABLE "maintenance_requests" (
-    "id" TEXT NOT NULL,
-    "tenant_id" TEXT NOT NULL,
-    "building_id" TEXT NOT NULL,
-    "room_id" TEXT,
-    "assigned_staff_id" TEXT,
+    "id" BIGSERIAL NOT NULL,
+    "tenant_id" BIGINT NOT NULL,
+    "building_id" BIGINT NOT NULL,
+    "room_id" BIGINT,
+    "assigned_staff_id" BIGINT,
     "title" TEXT NOT NULL,
     "description" TEXT NOT NULL,
     "category" TEXT NOT NULL,
@@ -733,9 +1067,9 @@ CREATE TABLE "maintenance_requests" (
 
 -- CreateTable
 CREATE TABLE "notifications" (
-    "id" TEXT NOT NULL,
-    "tenant_id" TEXT,
-    "user_id" TEXT NOT NULL,
+    "id" BIGSERIAL NOT NULL,
+    "tenant_id" BIGINT,
+    "user_id" BIGINT NOT NULL,
     "user_type" TEXT NOT NULL,
     "title" TEXT NOT NULL,
     "message" TEXT NOT NULL,
@@ -752,9 +1086,9 @@ CREATE TABLE "notifications" (
 
 -- CreateTable
 CREATE TABLE "documents" (
-    "id" TEXT NOT NULL,
-    "tenant_id" TEXT NOT NULL,
-    "resident_id" TEXT,
+    "id" BIGSERIAL NOT NULL,
+    "tenant_id" BIGINT NOT NULL,
+    "resident_id" BIGINT,
     "entity_type" TEXT NOT NULL,
     "entity_id" TEXT,
     "name" TEXT NOT NULL,
@@ -764,7 +1098,7 @@ CREATE TABLE "documents" (
     "size" INTEGER,
     "mime_type" TEXT,
     "metadata" JSONB NOT NULL DEFAULT '{}',
-    "uploaded_by" TEXT,
+    "uploaded_by" BIGINT,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "deleted_at" TIMESTAMP(3),
 
@@ -773,10 +1107,10 @@ CREATE TABLE "documents" (
 
 -- CreateTable
 CREATE TABLE "audit_logs" (
-    "id" TEXT NOT NULL,
-    "tenant_id" TEXT,
-    "platform_user_id" TEXT,
-    "tenant_user_id" TEXT,
+    "id" BIGSERIAL NOT NULL,
+    "tenant_id" BIGINT,
+    "platform_user_id" BIGINT,
+    "tenant_user_id" BIGINT,
     "action" "AuditAction" NOT NULL,
     "entity" TEXT NOT NULL,
     "entity_id" TEXT,
@@ -791,8 +1125,8 @@ CREATE TABLE "audit_logs" (
 
 -- CreateTable
 CREATE TABLE "discounts" (
-    "id" TEXT NOT NULL,
-    "tenant_id" TEXT NOT NULL,
+    "id" BIGSERIAL NOT NULL,
+    "tenant_id" BIGINT NOT NULL,
     "name" TEXT NOT NULL,
     "description" TEXT,
     "type" "DiscountType" NOT NULL,
@@ -817,8 +1151,8 @@ CREATE TABLE "discounts" (
 
 -- CreateTable
 CREATE TABLE "promotions" (
-    "id" TEXT NOT NULL,
-    "tenant_id" TEXT NOT NULL,
+    "id" BIGSERIAL NOT NULL,
+    "tenant_id" BIGINT NOT NULL,
     "business_name" TEXT NOT NULL,
     "category" TEXT NOT NULL,
     "description" TEXT,
@@ -840,9 +1174,9 @@ CREATE TABLE "promotions" (
 
 -- CreateTable
 CREATE TABLE "food_menus" (
-    "id" TEXT NOT NULL,
-    "tenant_id" TEXT NOT NULL,
-    "building_id" TEXT NOT NULL,
+    "id" BIGSERIAL NOT NULL,
+    "tenant_id" BIGINT NOT NULL,
+    "building_id" BIGINT NOT NULL,
     "day_of_week" INTEGER NOT NULL,
     "meal_type" "MealType" NOT NULL,
     "items" JSONB NOT NULL DEFAULT '[]',
@@ -857,31 +1191,85 @@ CREATE TABLE "food_menus" (
 CREATE UNIQUE INDEX "platform_users_email_key" ON "platform_users"("email");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "roles_slug_key" ON "roles"("slug");
+CREATE UNIQUE INDEX "platform_users_employee_code_key" ON "platform_users"("employee_code");
+
+-- CreateIndex
+CREATE INDEX "platform_users_reports_to_id_idx" ON "platform_users"("reports_to_id");
+
+-- CreateIndex
+CREATE INDEX "platform_users_employee_status_idx" ON "platform_users"("employee_status");
+
+-- CreateIndex
+CREATE INDEX "platform_login_history_platform_user_id_created_at_idx" ON "platform_login_history"("platform_user_id", "created_at");
+
+-- CreateIndex
+CREATE INDEX "platform_login_history_created_at_idx" ON "platform_login_history"("created_at");
+
+-- CreateIndex
+CREATE INDEX "platform_activity_logs_actor_id_created_at_idx" ON "platform_activity_logs"("actor_id", "created_at");
+
+-- CreateIndex
+CREATE INDEX "platform_activity_logs_tenant_id_created_at_idx" ON "platform_activity_logs"("tenant_id", "created_at");
+
+-- CreateIndex
+CREATE INDEX "platform_activity_logs_event_idx" ON "platform_activity_logs"("event");
+
+-- CreateIndex
+CREATE INDEX "platform_activity_logs_entity_entity_id_idx" ON "platform_activity_logs"("entity", "entity_id");
+
+-- CreateIndex
+CREATE INDEX "platform_activity_logs_created_at_idx" ON "platform_activity_logs"("created_at");
+
+-- CreateIndex
+CREATE INDEX "tenant_assignment_history_tenant_id_created_at_idx" ON "tenant_assignment_history"("tenant_id", "created_at");
+
+-- CreateIndex
+CREATE INDEX "tenant_assignment_history_to_user_id_idx" ON "tenant_assignment_history"("to_user_id");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "roles_code_key" ON "roles"("code");
 
 -- CreateIndex
 CREATE INDEX "roles_tenant_id_idx" ON "roles"("tenant_id");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "roles_slug_tenant_id_key" ON "roles"("slug", "tenant_id");
+CREATE UNIQUE INDEX "roles_code_tenant_id_key" ON "roles"("code", "tenant_id");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "permissions_slug_key" ON "permissions"("slug");
+CREATE UNIQUE INDEX "permissions_code_key" ON "permissions"("code");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "role_permissions_role_id_permission_id_key" ON "role_permissions"("role_id", "permission_id");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "tenants_slug_key" ON "tenants"("slug");
-
--- CreateIndex
 CREATE INDEX "tenants_status_idx" ON "tenants"("status");
 
 -- CreateIndex
-CREATE INDEX "tenants_slug_idx" ON "tenants"("slug");
+CREATE INDEX "tenants_account_manager_id_idx" ON "tenants"("account_manager_id");
+
+-- CreateIndex
+CREATE INDEX "tenants_created_by_id_idx" ON "tenants"("created_by_id");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "subscriptions_tenant_id_key" ON "subscriptions"("tenant_id");
+
+-- CreateIndex
+CREATE INDEX "subscription_rate_history_tenant_id_created_at_idx" ON "subscription_rate_history"("tenant_id", "created_at");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "features_code_key" ON "features"("code");
+
+-- CreateIndex
+CREATE INDEX "tenant_features_tenant_id_is_enabled_idx" ON "tenant_features"("tenant_id", "is_enabled");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "tenant_features_tenant_id_feature_id_key" ON "tenant_features"("tenant_id", "feature_id");
+
+-- CreateIndex
+CREATE INDEX "feature_change_logs_tenant_id_created_at_idx" ON "feature_change_logs"("tenant_id", "created_at");
+
+-- CreateIndex
+CREATE INDEX "feature_change_logs_feature_code_created_at_idx" ON "feature_change_logs"("feature_code", "created_at");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "billing_invoices_invoice_number_key" ON "billing_invoices"("invoice_number");
@@ -914,7 +1302,7 @@ CREATE UNIQUE INDEX "refresh_tokens_token_key" ON "refresh_tokens"("token");
 CREATE INDEX "refresh_tokens_token_idx" ON "refresh_tokens"("token");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "building_types_slug_tenant_id_key" ON "building_types"("slug", "tenant_id");
+CREATE UNIQUE INDEX "building_types_name_tenant_id_key" ON "building_types"("name", "tenant_id");
 
 -- CreateIndex
 CREATE INDEX "buildings_tenant_id_idx" ON "buildings"("tenant_id");
@@ -1004,10 +1392,52 @@ CREATE INDEX "inventory_items_tenant_id_idx" ON "inventory_items"("tenant_id");
 CREATE INDEX "inventory_items_building_id_idx" ON "inventory_items"("building_id");
 
 -- CreateIndex
+CREATE INDEX "inventory_items_tenant_id_room_id_idx" ON "inventory_items"("tenant_id", "room_id");
+
+-- CreateIndex
+CREATE INDEX "inventory_items_tenant_id_category_idx" ON "inventory_items"("tenant_id", "category");
+
+-- CreateIndex
+CREATE INDEX "inventory_items_tenant_id_status_idx" ON "inventory_items"("tenant_id", "status");
+
+-- CreateIndex
+CREATE INDEX "inventory_items_tenant_id_deleted_at_idx" ON "inventory_items"("tenant_id", "deleted_at");
+
+-- CreateIndex
+CREATE INDEX "inventory_items_assigned_resident_id_idx" ON "inventory_items"("assigned_resident_id");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "inventory_items_tenant_id_unique_code_key" ON "inventory_items"("tenant_id", "unique_code");
 
 -- CreateIndex
 CREATE INDEX "inventory_history_inventory_item_id_idx" ON "inventory_history"("inventory_item_id");
+
+-- CreateIndex
+CREATE INDEX "inventory_history_inventory_item_id_created_at_idx" ON "inventory_history"("inventory_item_id", "created_at");
+
+-- CreateIndex
+CREATE INDEX "inventory_attachments_tenant_id_idx" ON "inventory_attachments"("tenant_id");
+
+-- CreateIndex
+CREATE INDEX "inventory_attachments_inventory_item_id_idx" ON "inventory_attachments"("inventory_item_id");
+
+-- CreateIndex
+CREATE INDEX "inventory_service_logs_tenant_id_status_idx" ON "inventory_service_logs"("tenant_id", "status");
+
+-- CreateIndex
+CREATE INDEX "inventory_service_logs_inventory_item_id_idx" ON "inventory_service_logs"("inventory_item_id");
+
+-- CreateIndex
+CREATE INDEX "inventory_audits_tenant_id_status_idx" ON "inventory_audits"("tenant_id", "status");
+
+-- CreateIndex
+CREATE INDEX "inventory_audits_building_id_idx" ON "inventory_audits"("building_id");
+
+-- CreateIndex
+CREATE INDEX "inventory_audit_items_audit_id_result_idx" ON "inventory_audit_items"("audit_id", "result");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "inventory_audit_items_audit_id_inventory_item_id_key" ON "inventory_audit_items"("audit_id", "inventory_item_id");
 
 -- CreateIndex
 CREATE INDEX "rent_charges_tenant_id_idx" ON "rent_charges"("tenant_id");
@@ -1055,7 +1485,37 @@ CREATE INDEX "complaints_tenant_id_status_idx" ON "complaints"("tenant_id", "sta
 CREATE INDEX "complaints_resident_id_idx" ON "complaints"("resident_id");
 
 -- CreateIndex
+CREATE INDEX "complaints_resident_id_created_at_idx" ON "complaints"("resident_id", "created_at");
+
+-- CreateIndex
+CREATE INDEX "complaints_building_id_status_idx" ON "complaints"("building_id", "status");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "complaints_tenant_id_ticket_number_key" ON "complaints"("tenant_id", "ticket_number");
+
+-- CreateIndex
+CREATE INDEX "complaint_events_complaint_id_created_at_idx" ON "complaint_events"("complaint_id", "created_at");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "complaint_attachments_file_key_key" ON "complaint_attachments"("file_key");
+
+-- CreateIndex
+CREATE INDEX "complaint_attachments_complaint_id_status_idx" ON "complaint_attachments"("complaint_id", "status");
+
+-- CreateIndex
+CREATE INDEX "complaint_attachments_uploaded_by_id_created_at_idx" ON "complaint_attachments"("uploaded_by_id", "created_at");
+
+-- CreateIndex
+CREATE INDEX "idempotency_keys_expires_at_idx" ON "idempotency_keys"("expires_at");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "idempotency_keys_scope_key_key" ON "idempotency_keys"("scope", "key");
+
+-- CreateIndex
 CREATE INDEX "complaint_comments_complaint_id_idx" ON "complaint_comments"("complaint_id");
+
+-- CreateIndex
+CREATE INDEX "complaint_comments_user_id_created_at_idx" ON "complaint_comments"("user_id", "created_at");
 
 -- CreateIndex
 CREATE INDEX "visitors_tenant_id_idx" ON "visitors"("tenant_id");
@@ -1145,6 +1605,15 @@ CREATE UNIQUE INDEX "food_menus_tenant_id_building_id_day_of_week_meal_type_key"
 ALTER TABLE "platform_users" ADD CONSTRAINT "platform_users_role_id_fkey" FOREIGN KEY ("role_id") REFERENCES "roles"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
+ALTER TABLE "platform_users" ADD CONSTRAINT "platform_users_reports_to_id_fkey" FOREIGN KEY ("reports_to_id") REFERENCES "platform_users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "platform_login_history" ADD CONSTRAINT "platform_login_history_platform_user_id_fkey" FOREIGN KEY ("platform_user_id") REFERENCES "platform_users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "tenant_assignment_history" ADD CONSTRAINT "tenant_assignment_history_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE "roles" ADD CONSTRAINT "roles_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
@@ -1154,7 +1623,19 @@ ALTER TABLE "role_permissions" ADD CONSTRAINT "role_permissions_role_id_fkey" FO
 ALTER TABLE "role_permissions" ADD CONSTRAINT "role_permissions_permission_id_fkey" FOREIGN KEY ("permission_id") REFERENCES "permissions"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
+ALTER TABLE "tenants" ADD CONSTRAINT "tenants_created_by_id_fkey" FOREIGN KEY ("created_by_id") REFERENCES "platform_users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "tenants" ADD CONSTRAINT "tenants_account_manager_id_fkey" FOREIGN KEY ("account_manager_id") REFERENCES "platform_users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE "subscriptions" ADD CONSTRAINT "subscriptions_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "subscription_rate_history" ADD CONSTRAINT "subscription_rate_history_subscription_id_fkey" FOREIGN KEY ("subscription_id") REFERENCES "subscriptions"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "tenant_features" ADD CONSTRAINT "tenant_features_feature_id_fkey" FOREIGN KEY ("feature_id") REFERENCES "features"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "billing_invoices" ADD CONSTRAINT "billing_invoices_subscription_id_fkey" FOREIGN KEY ("subscription_id") REFERENCES "subscriptions"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
@@ -1247,7 +1728,22 @@ ALTER TABLE "inventory_items" ADD CONSTRAINT "inventory_items_building_id_fkey" 
 ALTER TABLE "inventory_items" ADD CONSTRAINT "inventory_items_room_id_fkey" FOREIGN KEY ("room_id") REFERENCES "rooms"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
+ALTER TABLE "inventory_items" ADD CONSTRAINT "inventory_items_assigned_resident_id_fkey" FOREIGN KEY ("assigned_resident_id") REFERENCES "residents"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE "inventory_history" ADD CONSTRAINT "inventory_history_inventory_item_id_fkey" FOREIGN KEY ("inventory_item_id") REFERENCES "inventory_items"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "inventory_attachments" ADD CONSTRAINT "inventory_attachments_inventory_item_id_fkey" FOREIGN KEY ("inventory_item_id") REFERENCES "inventory_items"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "inventory_service_logs" ADD CONSTRAINT "inventory_service_logs_inventory_item_id_fkey" FOREIGN KEY ("inventory_item_id") REFERENCES "inventory_items"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "inventory_audit_items" ADD CONSTRAINT "inventory_audit_items_audit_id_fkey" FOREIGN KEY ("audit_id") REFERENCES "inventory_audits"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "inventory_audit_items" ADD CONSTRAINT "inventory_audit_items_inventory_item_id_fkey" FOREIGN KEY ("inventory_item_id") REFERENCES "inventory_items"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "rent_charges" ADD CONSTRAINT "rent_charges_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
@@ -1281,6 +1777,15 @@ ALTER TABLE "complaints" ADD CONSTRAINT "complaints_room_id_fkey" FOREIGN KEY ("
 
 -- AddForeignKey
 ALTER TABLE "complaints" ADD CONSTRAINT "complaints_assigned_staff_id_fkey" FOREIGN KEY ("assigned_staff_id") REFERENCES "staff"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "complaint_events" ADD CONSTRAINT "complaint_events_complaint_id_fkey" FOREIGN KEY ("complaint_id") REFERENCES "complaints"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "complaint_attachments" ADD CONSTRAINT "complaint_attachments_complaint_id_fkey" FOREIGN KEY ("complaint_id") REFERENCES "complaints"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "complaint_attachments" ADD CONSTRAINT "complaint_attachments_comment_id_fkey" FOREIGN KEY ("comment_id") REFERENCES "complaint_comments"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "complaint_comments" ADD CONSTRAINT "complaint_comments_complaint_id_fkey" FOREIGN KEY ("complaint_id") REFERENCES "complaints"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -1344,3 +1849,4 @@ ALTER TABLE "food_menus" ADD CONSTRAINT "food_menus_tenant_id_fkey" FOREIGN KEY 
 
 -- AddForeignKey
 ALTER TABLE "food_menus" ADD CONSTRAINT "food_menus_building_id_fkey" FOREIGN KEY ("building_id") REFERENCES "buildings"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+

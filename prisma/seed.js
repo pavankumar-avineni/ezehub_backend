@@ -45,10 +45,10 @@ async function main() {
 
   // Billing defaults: Rs 20 per bed per month, 15-day free trial, no tax (editable by the super admin).
   await prisma.billingSettings.upsert({
-    where: { id: 'default' },
+    where: { id: 1 },
     update: {},
     create: {
-      id: 'default', defaultRatePerBed: BILLING_DEFAULTS.RATE_PER_BED, trialDays: BILLING_DEFAULTS.TRIAL_DAYS,
+      id: 1, defaultRatePerBed: BILLING_DEFAULTS.RATE_PER_BED, trialDays: BILLING_DEFAULTS.TRIAL_DAYS,
       taxPercent: BILLING_DEFAULTS.TAX_PERCENT, defaultFeatures: ADDON_FEATURE_CODES,
     },
   });

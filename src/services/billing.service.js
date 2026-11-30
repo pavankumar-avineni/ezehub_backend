@@ -25,10 +25,10 @@ class BillingService {
 
   async getSettings(db = prisma) {
     const row = await db.billingSettings.upsert({
-      where: { id: 'default' },
+      where: { id: 1 },
       update: {},
       create: {
-        id: 'default',
+        id: 1,
         defaultRatePerBed: BILLING_DEFAULTS.RATE_PER_BED,
         trialDays: BILLING_DEFAULTS.TRIAL_DAYS,
         taxPercent: BILLING_DEFAULTS.TAX_PERCENT,
@@ -68,7 +68,7 @@ class BillingService {
 
     const updated = await prisma.$transaction(async (tx) => {
       const row = await tx.billingSettings.update({
-        where: { id: 'default' },
+        where: { id: 1 },
         data: { ...fields, updatedBy: changedBy },
       });
 
@@ -116,7 +116,7 @@ class BillingService {
       WHERE b.tenant_id = ${tenantId} AND b.deleted_at IS NULL
       GROUP BY bl.id, bl.name
       ORDER BY bl.name`;
-    return rows;
+    return rows.map((r) => ({ ...r, buildingId: Number(r.buildingId) }));
   }
 
   async countBillableBeds(tenantId, db = prisma) {
@@ -136,7 +136,7 @@ class BillingService {
       JOIN buildings bl ON bl.id = f.building_id AND bl.deleted_at IS NULL
       WHERE b.deleted_at IS NULL ${filter}
       GROUP BY b.tenant_id`;
-    return new Map(rows.map((r) => [r.tenantId, r.beds]));
+    return new Map(rows.map((r) => [Number(r.tenantId), r.beds]));
   }
 
   // ─── money ────────────────────────────────────────────────────

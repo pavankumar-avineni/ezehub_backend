@@ -1,3 +1,4 @@
+import { bindIdParams } from '../utils/ids.js';
 import { Router } from 'express';
 import { authenticate } from '../middleware/auth.js';
 import { authorize, requirePlatform, requireTenant } from '../middleware/authorize.js';
@@ -23,7 +24,7 @@ import { successResponse, paginatedResponse } from '../utils/response.js';
 import { ForbiddenError, NotFoundError } from '../utils/errors.js';
 import config from '../config/index.js';
 
-const router = Router();
+const router = bindIdParams(Router());
 
 const who = (req) => `${req.user.firstName} ${req.user.lastName}`.trim();
 const tenantName = async (id) => (await prisma.tenant.findUnique({ where: { id }, select: { name: true } }))?.name ?? id;

@@ -1,3 +1,4 @@
+import { bindIdParams } from '../utils/ids.js';
 import { Router } from 'express';
 import { authenticate } from '../middleware/auth.js';
 import { authorize, requirePlatform } from '../middleware/authorize.js';
@@ -13,7 +14,7 @@ import platformReportService from '../services/platformReport.service.js';
 import { successResponse, paginatedResponse } from '../utils/response.js';
 import { ACTIVITY_EVENTS } from '../constants/platformAccess.js';
 
-const router = Router();
+const router = bindIdParams(Router());
 
 router.use(authenticate, requirePlatform);
 

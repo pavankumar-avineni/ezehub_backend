@@ -6,7 +6,7 @@ import { FEATURE_CODES, ADDON_FEATURE_CODES } from '../constants/features.js';
 
 // ─── Inventory paths (built with helpers to keep the spec readable) ───
 const INV = 'Tenant - Inventory';
-const uuidParam = (name) => ({ name, in: 'path', required: true, schema: { type: 'string', format: 'uuid' } });
+const idParam = (name) => ({ name, in: 'path', required: true, schema: { type: 'integer', format: 'int64' } });
 const queryParam = (name, schema = { type: 'string' }, description) => ({ name, in: 'query', schema, ...(description && { description }) });
 const jsonBody = (properties, required = []) => ({
   required: true,
@@ -29,10 +29,10 @@ const itemFields = {
   notes: { type: 'string' },
 };
 const createFields = {
-  buildingId: { type: 'string', format: 'uuid' }, roomId: { type: 'string', format: 'uuid', nullable: true },
+  buildingId: { type: 'integer', format: 'int64' }, roomId: { type: 'integer', format: 'int64', nullable: true },
   status: { type: 'string', enum: ['IN_USE', 'IN_STORAGE'] }, ...itemFields,
 };
-const id = [uuidParam('id')];
+const id = [idParam('id')];
 const page = [queryParam('page'), queryParam('limit')];
 
 const inventoryPaths = {
@@ -66,8 +66,8 @@ const inventoryPaths = {
   '/tenant/inventory/bulk-transfer': {
     post: op('Transfer many items to a room or building', {
       requestBody: jsonBody({
-        itemIds: { type: 'array', items: { type: 'string', format: 'uuid' } },
-        toBuildingId: { type: 'string', format: 'uuid' }, toRoomId: { type: 'string', format: 'uuid', nullable: true },
+        itemIds: { type: 'array', items: { type: 'integer', format: 'int64' } },
+        toBuildingId: { type: 'integer', format: 'int64' }, toRoomId: { type: 'integer', format: 'int64', nullable: true },
         reason: { type: 'string' },
       }, ['itemIds']),
     }),
@@ -84,7 +84,7 @@ const inventoryPaths = {
   },
   '/tenant/inventory/service-logs/{logId}/complete': {
     post: op('Complete a repair / service log', {
-      parameters: [uuidParam('logId')],
+      parameters: [idParam('logId')],
       requestBody: jsonBody({
         resolution: { type: 'string' }, cost: { type: 'number' }, nextServiceDate: { type: 'string', format: 'date' },
         condition: { type: 'string', enum: ['NEW', 'GOOD', 'FAIR', 'POOR', 'DAMAGED'] },
@@ -92,11 +92,11 @@ const inventoryPaths = {
       }),
     }),
   },
-  '/tenant/inventory/service-logs/{logId}/cancel': { post: op('Cancel an open repair / service log', { parameters: [uuidParam('logId')] }) },
+  '/tenant/inventory/service-logs/{logId}/cancel': { post: op('Cancel an open repair / service log', { parameters: [idParam('logId')] }) },
   '/tenant/inventory/audits': {
     get: op('List stock-take audits', { parameters: [...page, queryParam('status'), queryParam('buildingId')] }),
     post: op('Start an audit (snapshots expected items for a building or room)', {
-      requestBody: jsonBody({ buildingId: { type: 'string', format: 'uuid' }, roomId: { type: 'string', format: 'uuid' }, title: { type: 'string' }, notes: { type: 'string' } }, ['buildingId']),
+      requestBody: jsonBody({ buildingId: { type: 'integer', format: 'int64' }, roomId: { type: 'integer', format: 'int64' }, title: { type: 'string' }, notes: { type: 'string' } }, ['buildingId']),
       ok: 201,
     }),
   },
@@ -104,7 +104,7 @@ const inventoryPaths = {
   '/tenant/inventory/audits/{id}/scan': {
     post: op('Scan an item (code or QR payload) during an audit', {
       parameters: id,
-      requestBody: jsonBody({ code: { type: 'string' }, foundRoomId: { type: 'string', format: 'uuid' }, notes: { type: 'string' } }, ['code']),
+      requestBody: jsonBody({ code: { type: 'string' }, foundRoomId: { type: 'integer', format: 'int64' }, notes: { type: 'string' } }, ['code']),
     }),
   },
   '/tenant/inventory/audits/{id}/complete': {
@@ -124,7 +124,7 @@ const inventoryPaths = {
   '/tenant/inventory/{id}/transfer': {
     post: op('Transfer to another room / building / storage', {
       parameters: id,
-      requestBody: jsonBody({ toBuildingId: { type: 'string', format: 'uuid' }, toRoomId: { type: 'string', format: 'uuid', nullable: true }, reason: { type: 'string' } }),
+      requestBody: jsonBody({ toBuildingId: { type: 'integer', format: 'int64' }, toRoomId: { type: 'integer', format: 'int64', nullable: true }, reason: { type: 'string' } }),
     }),
   },
   '/tenant/inventory/{id}/status': {
@@ -132,7 +132,7 @@ const inventoryPaths = {
       parameters: id, requestBody: jsonBody({ status: { type: 'string', enum: ['IN_USE', 'IN_STORAGE', 'LOST'] }, reason: { type: 'string' } }, ['status']),
     }),
   },
-  '/tenant/inventory/{id}/assign': { post: op('Assign to a resident', { parameters: id, requestBody: jsonBody({ residentId: { type: 'string', format: 'uuid' }, notes: { type: 'string' } }, ['residentId']) }) },
+  '/tenant/inventory/{id}/assign': { post: op('Assign to a resident', { parameters: id, requestBody: jsonBody({ residentId: { type: 'integer', format: 'int64' }, notes: { type: 'string' } }, ['residentId']) }) },
   '/tenant/inventory/{id}/unassign': {
     post: op('Return from a resident, optionally recording the returned condition', {
       parameters: id, requestBody: jsonBody({ condition: { type: 'string', enum: ['NEW', 'GOOD', 'FAIR', 'POOR', 'DAMAGED'] }, notes: { type: 'string' } }),
@@ -158,7 +158,7 @@ const inventoryPaths = {
       responses: { 201: { description: 'Attachment uploaded' } },
     },
   },
-  '/tenant/inventory/{id}/attachments/{attachmentId}': { delete: op('Delete an attachment', { parameters: [...id, uuidParam('attachmentId')] }) },
+  '/tenant/inventory/{id}/attachments/{attachmentId}': { delete: op('Delete an attachment', { parameters: [...id, idParam('attachmentId')] }) },
 };
 
 // ─── Endpoints that were missing from the spec ─────────────────────
@@ -168,7 +168,7 @@ const rzpVerifyFields = {
   razorpay_payment_id: { type: 'string' },
   razorpay_signature: { type: 'string', description: 'HMAC-SHA256 of "order_id|payment_id" returned by Razorpay checkout' },
 };
-const uuidPathParam = (name) => ({ name, in: 'path', required: true, schema: { type: 'string', format: 'uuid' } });
+const idPathParam = (name) => ({ name, in: 'path', required: true, schema: { type: 'integer', format: 'int64' } });
 const orderResponse = (extra = {}) => ({
   200: {
     description: 'Razorpay order',
@@ -195,7 +195,7 @@ const extraPaths = {
     delete: {
       tags: ['Tenant - Food Menu'],
       summary: 'Delete a menu entry',
-      parameters: [uuidPathParam('id')],
+      parameters: [idPathParam('id')],
       responses: { 200: { description: 'Menu deleted' }, 404: { description: 'Menu not found' } },
     },
   },
@@ -203,7 +203,7 @@ const extraPaths = {
     post: {
       tags: [RZP],
       summary: 'Create a Razorpay order for a subscription invoice (tenant pays platform)',
-      requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['invoiceId'], properties: { invoiceId: { type: 'string', format: 'uuid' } } } } } },
+      requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['invoiceId'], properties: { invoiceId: { type: 'integer', format: 'int64' } } } } } },
       responses: { ...orderResponse({ invoiceNumber: { type: 'string' } }), 403: { description: 'Platform Razorpay not configured' }, 404: { description: 'Pending invoice not found' } },
     },
   },
@@ -211,7 +211,7 @@ const extraPaths = {
     post: {
       tags: [RZP],
       summary: 'Verify a subscription payment signature and mark the invoice paid',
-      requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['razorpay_order_id', 'razorpay_payment_id', 'razorpay_signature', 'invoiceId'], properties: { ...rzpVerifyFields, invoiceId: { type: 'string', format: 'uuid' } } } } } },
+      requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['razorpay_order_id', 'razorpay_payment_id', 'razorpay_signature', 'invoiceId'], properties: { ...rzpVerifyFields, invoiceId: { type: 'integer', format: 'int64' } } } } } },
       responses: { 200: { description: 'Payment verified, subscription extended' }, 403: { description: 'Signature verification failed' } },
     },
   },
@@ -220,7 +220,7 @@ const extraPaths = {
       tags: [RZP],
       summary: 'Create a Razorpay order for a rent charge (resident only)',
       description: 'Uses the tenant\'s own Razorpay keys configured under payment settings.',
-      requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['chargeId'], properties: { chargeId: { type: 'string', format: 'uuid' } } } } } },
+      requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['chargeId'], properties: { chargeId: { type: 'integer', format: 'int64' } } } } } },
       responses: { ...orderResponse({ chargeId: { type: 'string' } }), 403: { description: 'Not a resident, or tenant Razorpay not configured' }, 404: { description: 'Rent charge not found' } },
     },
   },
@@ -228,7 +228,7 @@ const extraPaths = {
     post: {
       tags: [RZP],
       summary: 'Verify a rent payment signature and record the payment (resident only)',
-      requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['razorpay_order_id', 'razorpay_payment_id', 'razorpay_signature', 'chargeId'], properties: { ...rzpVerifyFields, chargeId: { type: 'string', format: 'uuid' } } } } } },
+      requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['razorpay_order_id', 'razorpay_payment_id', 'razorpay_signature', 'chargeId'], properties: { ...rzpVerifyFields, chargeId: { type: 'integer', format: 'int64' } } } } } },
       responses: { 200: { description: 'Rent payment recorded' }, 403: { description: 'Signature verification failed, or not a resident' } },
     },
   },
@@ -270,7 +270,7 @@ const settingsSchema = {
 const subscriptionSchema = {
   type: 'object',
   properties: {
-    id: { type: 'string', format: 'uuid' },
+    id: { type: 'integer', format: 'int64' },
     status: { type: 'string', enum: ['TRIAL', 'ACTIVE', 'EXPIRED', 'CANCELLED'] },
     ratePerBed: { type: 'number' },
     isCustomRate: { type: 'boolean', description: 'true when the platform admin set this tenant\'s rate by hand' },
@@ -293,7 +293,7 @@ const tenantPricingSchema = {
     rateHistory: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, oldRate: { type: 'number', nullable: true }, newRate: { type: 'number' }, isCustomRate: { type: 'boolean' }, reason: { type: 'string', nullable: true }, changedBy: { type: 'string', nullable: true }, createdAt: { type: 'string', format: 'date-time' } } } },
   },
 };
-const tenantIdPath = [{ name: 'tenantId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }];
+const tenantIdPath = [{ name: 'tenantId', in: 'path', required: true, schema: { type: 'integer', format: 'int64' } }];
 const superAdminNote = 'Needs the `platform:pricing:manage` permission (Super Admin and Finance by default).';
 
 const FEAT_CODES = FEATURE_CODES;
@@ -429,7 +429,7 @@ const featurePaths = {
       summary: 'Audit trail of feature changes (catalog edits, enable/disable, price changes)',
       parameters: [
         { name: 'page', in: 'query', schema: { type: 'integer' } }, { name: 'limit', in: 'query', schema: { type: 'integer' } },
-        { name: 'tenantId', in: 'query', schema: { type: 'string', format: 'uuid' } },
+        { name: 'tenantId', in: 'query', schema: { type: 'integer', format: 'int64' } },
         { name: 'featureCode', in: 'query', schema: { type: 'string', enum: FEAT_CODES } },
         { name: 'scope', in: 'query', schema: { type: 'string', enum: ['catalog'] }, description: 'catalog = only platform-level catalog changes' },
       ],
@@ -507,7 +507,7 @@ const EMP = 'Platform - Employees';
 const ROLES = 'Platform - Roles & Access';
 const AUDIT = 'Platform - Activity & Reports';
 const TEN = 'Platform - Tenants';
-const uuidIdParam = [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }];
+const idPathParams = [{ name: 'id', in: 'path', required: true, schema: { type: 'integer', format: 'int64' } }];
 const pageParams = [{ name: 'page', in: 'query', schema: { type: 'integer' } }, { name: 'limit', in: 'query', schema: { type: 'integer' } }];
 const paged = (items, description = 'Paginated list') => ({
   description,
@@ -520,12 +520,12 @@ const perm = (code, note = '') => `Needs the \`${code}\` permission.${note ? ` $
 
 const personSchema = {
   type: 'object',
-  properties: { id: { type: 'string', format: 'uuid' }, name: { type: 'string' }, employeeCode: { type: 'string', example: 'EMP-0007' }, designation: { type: 'string', nullable: true } },
+  properties: { id: { type: 'integer', format: 'int64' }, name: { type: 'string' }, employeeCode: { type: 'string', example: 'EMP-0007' }, designation: { type: 'string', nullable: true } },
 };
 const employeeSchema = {
   type: 'object',
   properties: {
-    id: { type: 'string', format: 'uuid' }, employeeCode: { type: 'string', example: 'EMP-0007' },
+    id: { type: 'integer', format: 'int64' }, employeeCode: { type: 'string', example: 'EMP-0007' },
     name: { type: 'string' }, firstName: { type: 'string' }, lastName: { type: 'string' },
     email: { type: 'string', description: 'Work email, used to sign in' }, phone: { type: 'string', nullable: true },
     personalEmail: { type: 'string', nullable: true }, personalPhone: { type: 'string', nullable: true },
@@ -576,7 +576,7 @@ const loginItemSchema = {
 const platformRoleSchema = {
   type: 'object',
   properties: {
-    id: { type: 'string', format: 'uuid' }, name: { type: 'string' }, code: { type: 'string' }, description: { type: 'string', nullable: true },
+    id: { type: 'integer', format: 'int64' }, name: { type: 'string' }, code: { type: 'string' }, description: { type: 'string', nullable: true },
     isSystem: { type: 'boolean', description: 'Ready-made roles cannot be deleted' },
     isLocked: { type: 'boolean', description: 'true only for Super Admin: it always has every permission' },
     employeeCount: { type: 'integer' },
@@ -602,35 +602,35 @@ const teamPaths = {
     get: { tags: [EMP], summary: 'Org chart: employees as a reporting tree', description: perm('platform:employees:read', 'Exited employees are left out.'), responses: { 200: envelope({ type: 'array', items: { type: 'object', properties: { ...personSchema.properties, department: { type: 'string', nullable: true }, role: { type: 'string' }, directReports: { type: 'array', items: { type: 'object' } } } } }, 'Tree of employees') } },
   },
   '/platform/employees/{id}': {
-    get: { tags: [EMP], summary: 'Employee profile with permissions, reporting line and tenant counts', description: perm('platform:employees:read'), parameters: uuidIdParam, responses: { 200: envelope(employeeDetailSchema, 'Employee'), 404: { description: 'Not found' } } },
-    put: { tags: [EMP], summary: 'Edit employee details', description: `${perm('platform:employees:manage')} Role, status and password have their own endpoints.`, parameters: uuidIdParam, responses: { 200: envelope(employeeDetailSchema, 'Employee updated'), 409: { description: 'Nothing to change' }, 422: { description: 'Validation failed, or a reporting loop' } } },
-    delete: { tags: [EMP], summary: 'Delete an employee (kept in history)', description: `${perm('platform:employees:manage')} Refused for yourself, the last Super Admin, and employees who still maintain tenants (hand those over first).`, parameters: uuidIdParam, responses: { 200: { description: 'Employee deleted' }, 409: { description: 'Still maintains tenants / last Super Admin / yourself' } } },
+    get: { tags: [EMP], summary: 'Employee profile with permissions, reporting line and tenant counts', description: perm('platform:employees:read'), parameters: idPathParams, responses: { 200: envelope(employeeDetailSchema, 'Employee'), 404: { description: 'Not found' } } },
+    put: { tags: [EMP], summary: 'Edit employee details', description: `${perm('platform:employees:manage')} Role, status and password have their own endpoints.`, parameters: idPathParams, responses: { 200: envelope(employeeDetailSchema, 'Employee updated'), 409: { description: 'Nothing to change' }, 422: { description: 'Validation failed, or a reporting loop' } } },
+    delete: { tags: [EMP], summary: 'Delete an employee (kept in history)', description: `${perm('platform:employees:manage')} Refused for yourself, the last Super Admin, and employees who still maintain tenants (hand those over first).`, parameters: idPathParams, responses: { 200: { description: 'Employee deleted' }, 409: { description: 'Still maintains tenants / last Super Admin / yourself' } } },
   },
   '/platform/employees/{id}/role': {
-    put: { tags: [EMP], summary: 'Change an employee\'s role', description: `${perm('platform:employees:manage')} You cannot change your own role, nobody can receive more access than they hold, and the last Super Admin cannot be demoted. The employee is signed out and must log in again.`, parameters: uuidIdParam, responses: { 200: envelope(employeeDetailSchema, 'Role updated'), 403: { description: 'Role has permissions you do not hold' }, 409: { description: 'Own role / same role / last Super Admin' } } },
+    put: { tags: [EMP], summary: 'Change an employee\'s role', description: `${perm('platform:employees:manage')} You cannot change your own role, nobody can receive more access than they hold, and the last Super Admin cannot be demoted. The employee is signed out and must log in again.`, parameters: idPathParams, responses: { 200: envelope(employeeDetailSchema, 'Role updated'), 403: { description: 'Role has permissions you do not hold' }, 409: { description: 'Own role / same role / last Super Admin' } } },
   },
   '/platform/employees/{id}/status': {
     put: {
       tags: [EMP], summary: 'Set status: ACTIVE, ON_LEAVE or EXITED',
       description: `${perm('platform:employees:manage')} EXITED disables the login, ends every session and moves their direct reports up to their manager. If they maintain tenants you must send \`reassignTenantsTo\`, otherwise 409. ON_LEAVE keeps the login active (it is a record only). Setting ACTIVE reactivates an exited employee.`,
-      parameters: uuidIdParam,
+      parameters: idPathParams,
       responses: { 200: envelope({ ...employeeDetailSchema, properties: { ...employeeDetailSchema.properties, tenantsReassigned: { type: 'integer' } } }, 'Status updated'), 409: { description: 'Tenants need a new owner / last Super Admin / own status' } },
     },
   },
   '/platform/employees/{id}/reset-password': {
-    post: { tags: [EMP], summary: 'Reset an employee\'s password', description: `${perm('platform:employees:manage')} Generates a new temporary password (or uses \`password\`), ends all their sessions and forces a change at next sign-in. Not allowed on yourself.`, parameters: uuidIdParam, responses: { 200: tempPasswordResponse('Password reset'), 409: { description: 'Your own account' } } },
+    post: { tags: [EMP], summary: 'Reset an employee\'s password', description: `${perm('platform:employees:manage')} Generates a new temporary password (or uses \`password\`), ends all their sessions and forces a change at next sign-in. Not allowed on yourself.`, parameters: idPathParams, responses: { 200: tempPasswordResponse('Password reset'), 409: { description: 'Your own account' } } },
   },
   '/platform/employees/{id}/revoke-sessions': {
-    post: { tags: [EMP], summary: 'Sign an employee out of every device', description: perm('platform:employees:manage'), parameters: uuidIdParam, responses: { 200: { description: 'All sessions ended' } } },
+    post: { tags: [EMP], summary: 'Sign an employee out of every device', description: perm('platform:employees:manage'), parameters: idPathParams, responses: { 200: { description: 'All sessions ended' } } },
   },
   '/platform/employees/{id}/tenants': {
-    get: { tags: [EMP], summary: 'Tenants this employee maintains or created', description: `${perm('platform:employees:read')} \`relation\` = managed (default), created or all.`, parameters: uuidIdParam, responses: { 200: paged({ type: 'object', properties: { id: { type: 'string' }, name: { type: 'string' }, status: { type: 'string' }, isManager: { type: 'boolean' }, isCreator: { type: 'boolean' }, accountManagerAssignedAt: { type: 'string', format: 'date-time', nullable: true }, subscription: { type: 'object', nullable: true } } }, 'Tenants') } },
+    get: { tags: [EMP], summary: 'Tenants this employee maintains or created', description: `${perm('platform:employees:read')} \`relation\` = managed (default), created or all.`, parameters: idPathParams, responses: { 200: paged({ type: 'object', properties: { id: { type: 'string' }, name: { type: 'string' }, status: { type: 'string' }, isManager: { type: 'boolean' }, isCreator: { type: 'boolean' }, accountManagerAssignedAt: { type: 'string', format: 'date-time', nullable: true }, subscription: { type: 'object', nullable: true } } }, 'Tenants') } },
   },
   '/platform/employees/{id}/activity': {
-    get: { tags: [EMP], summary: 'Everything this employee did', description: perm('platform:audit:read'), parameters: uuidIdParam, responses: { 200: paged(activityItemSchema, 'Activity') } },
+    get: { tags: [EMP], summary: 'Everything this employee did', description: perm('platform:audit:read'), parameters: idPathParams, responses: { 200: paged(activityItemSchema, 'Activity') } },
   },
   '/platform/employees/{id}/logins': {
-    get: { tags: [EMP], summary: 'Sign-in history of one employee', description: perm('platform:audit:read'), parameters: uuidIdParam, responses: { 200: paged(loginItemSchema, 'Logins') } },
+    get: { tags: [EMP], summary: 'Sign-in history of one employee', description: perm('platform:audit:read'), parameters: idPathParams, responses: { 200: paged(loginItemSchema, 'Logins') } },
   },
 
   // ── roles & permissions ──
@@ -642,12 +642,12 @@ const teamPaths = {
     post: { tags: [ROLES], summary: 'Create a custom role', description: `${perm('platform:roles:manage')} You can only include permissions you hold yourself.`, responses: { 201: envelope(platformRoleSchema, 'Role created'), 403: { description: 'Includes permissions you do not hold' } } },
   },
   '/platform/roles/{id}': {
-    get: { tags: [ROLES], summary: 'One role', description: perm('platform:roles:manage'), parameters: uuidIdParam, responses: { 200: envelope(platformRoleSchema, 'Role') } },
-    put: { tags: [ROLES], summary: 'Rename a role / edit description', description: `${perm('platform:roles:manage')} Super Admin is locked.`, parameters: uuidIdParam, responses: { 200: envelope(platformRoleSchema, 'Role updated'), 409: { description: 'Super Admin cannot be changed' } } },
-    delete: { tags: [ROLES], summary: 'Delete a custom role', description: `${perm('platform:roles:manage')} Ready-made roles, and roles that still have employees, cannot be deleted.`, parameters: uuidIdParam, responses: { 200: { description: 'Role deleted' }, 409: { description: 'Ready-made role, or still assigned to employees' } } },
+    get: { tags: [ROLES], summary: 'One role', description: perm('platform:roles:manage'), parameters: idPathParams, responses: { 200: envelope(platformRoleSchema, 'Role') } },
+    put: { tags: [ROLES], summary: 'Rename a role / edit description', description: `${perm('platform:roles:manage')} Super Admin is locked.`, parameters: idPathParams, responses: { 200: envelope(platformRoleSchema, 'Role updated'), 409: { description: 'Super Admin cannot be changed' } } },
+    delete: { tags: [ROLES], summary: 'Delete a custom role', description: `${perm('platform:roles:manage')} Ready-made roles, and roles that still have employees, cannot be deleted.`, parameters: idPathParams, responses: { 200: { description: 'Role deleted' }, 409: { description: 'Ready-made role, or still assigned to employees' } } },
   },
   '/platform/roles/{id}/permissions': {
-    put: { tags: [ROLES], summary: 'Replace the permissions of a role', description: `${perm('platform:roles:manage')} Send the complete list. You can only grant permissions you hold. Employees in the role get the change immediately. Super Admin is locked (always every permission).`, parameters: uuidIdParam, responses: { 200: envelope({ ...platformRoleSchema, properties: { ...platformRoleSchema.properties, added: { type: 'array', items: { type: 'string' } }, removed: { type: 'array', items: { type: 'string' } } } }, 'Permissions updated'), 403: { description: 'Includes permissions you do not hold' }, 409: { description: 'Super Admin is locked' } } },
+    put: { tags: [ROLES], summary: 'Replace the permissions of a role', description: `${perm('platform:roles:manage')} Send the complete list. You can only grant permissions you hold. Employees in the role get the change immediately. Super Admin is locked (always every permission).`, parameters: idPathParams, responses: { 200: envelope({ ...platformRoleSchema, properties: { ...platformRoleSchema.properties, added: { type: 'array', items: { type: 'string' } }, removed: { type: 'array', items: { type: 'string' } } } }, 'Permissions updated'), 403: { description: 'Includes permissions you do not hold' }, 409: { description: 'Super Admin is locked' } } },
   },
 
   // ── activity, logins, reports ──
@@ -682,10 +682,10 @@ const teamPaths = {
     post: { tags: [TEN], summary: 'Give many tenants to one account manager', description: `${perm('platform:tenants:assign')} Also needs "View all tenants". Send \`accountManagerId: null\` to unassign.`, responses: { 200: envelope({ type: 'object', properties: { requested: { type: 'integer' }, changed: { type: 'integer' }, unchanged: { type: 'integer' }, tenants: { type: 'array', items: { type: 'object' } } } }, 'Reassigned') } },
   },
   '/platform/tenants/{id}/account-manager': {
-    put: { tags: [TEN], summary: 'Choose which employee maintains a tenant', description: `${perm('platform:tenants:assign')} The employee must be active. Every change is kept in the assignment history. Send \`null\` to leave the tenant unassigned.`, parameters: uuidIdParam, responses: { 200: envelope({ type: 'object', properties: { tenantId: { type: 'string' }, tenantName: { type: 'string' }, from: { ...personSchema, nullable: true }, to: { ...personSchema, nullable: true } } }, 'Account manager updated'), 409: { description: 'Already assigned to this employee' } } },
+    put: { tags: [TEN], summary: 'Choose which employee maintains a tenant', description: `${perm('platform:tenants:assign')} The employee must be active. Every change is kept in the assignment history. Send \`null\` to leave the tenant unassigned.`, parameters: idPathParams, responses: { 200: envelope({ type: 'object', properties: { tenantId: { type: 'string' }, tenantName: { type: 'string' }, from: { ...personSchema, nullable: true }, to: { ...personSchema, nullable: true } } }, 'Account manager updated'), 409: { description: 'Already assigned to this employee' } } },
   },
   '/platform/tenants/{id}/assignment-history': {
-    get: { tags: [TEN], summary: 'Who has maintained this tenant over time', description: perm('tenants:read'), parameters: uuidIdParam, responses: { 200: envelope({ type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, createdAt: { type: 'string', format: 'date-time' }, reason: { type: 'string', nullable: true }, from: { ...personSchema, nullable: true }, to: { ...personSchema, nullable: true }, assignedBy: { ...personSchema, nullable: true } } } }, 'History') } },
+    get: { tags: [TEN], summary: 'Who has maintained this tenant over time', description: perm('tenants:read'), parameters: idPathParams, responses: { 200: envelope({ type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, createdAt: { type: 'string', format: 'date-time' }, reason: { type: 'string', nullable: true }, from: { ...personSchema, nullable: true }, to: { ...personSchema, nullable: true }, assignedBy: { ...personSchema, nullable: true } } } }, 'History') } },
   },
 };
 
@@ -772,7 +772,7 @@ const ACTION_ENUM = ['CANCEL', 'COMMENT', 'ADD_ATTACHMENT', 'FEEDBACK', 'REOPEN'
 const complaintAttachmentView = {
   type: 'object',
   properties: {
-    id: { type: 'string', format: 'uuid' }, commentId: { type: 'string', format: 'uuid', nullable: true },
+    id: { type: 'integer', format: 'int64' }, commentId: { type: 'integer', format: 'int64', nullable: true },
     fileName: str('leak.png'), mimeType: str('image/png'), size: { type: 'integer', example: 120345 },
     kind: { type: 'string', enum: ['IMAGE', 'DOCUMENT'] },
     url: { type: 'string', description: 'Signed link, valid until `urlExpiresAt`. Request the ticket again to get a fresh one' },
@@ -784,13 +784,13 @@ const complaintAttachmentView = {
 const complaintItemSchema = {
   type: 'object',
   properties: {
-    id: { type: 'string', format: 'uuid' }, ticketNumber: str('CMP-000123'), title: str(), description: str(),
+    id: { type: 'integer', format: 'int64' }, ticketNumber: str('CMP-000123'), title: str(), description: str(),
     category: str('Plumbing', { description: 'Category label (kept for older screens)' }),
     categoryId: str('PLUMBING'), subCategoryId: str('LEAKAGE', { nullable: true }), subCategory: str('Leakage', { nullable: true }),
     priority: { type: 'string', enum: PRIORITY_ENUM }, priorityLabel: str('High'), priorityColorHex: str('#F59E0B'),
     status: { type: 'string', enum: STATUS_ENUM }, statusLabel: str('Open'), statusColorHex: str('#F59E0B'),
-    buildingId: { type: 'string', format: 'uuid' }, building: { type: 'object', properties: { id: str(), name: str() } },
-    roomId: { type: 'string', format: 'uuid', nullable: true }, room: { type: 'object', nullable: true, properties: { id: str(), name: str(), number: str() } },
+    buildingId: { type: 'integer', format: 'int64' }, building: { type: 'object', properties: { id: str(), name: str() } },
+    roomId: { type: 'integer', format: 'int64', nullable: true }, room: { type: 'object', nullable: true, properties: { id: str(), name: str(), number: str() } },
     assignedStaff: { type: 'object', nullable: true, properties: { id: str(), name: str('Sam Fixer'), firstName: str(), lastName: str(), designation: str('Plumber', { nullable: true }) } },
     commentCount: { type: 'integer' }, attachmentCount: { type: 'integer' }, rating: { type: 'integer', nullable: true }, reopenCount: { type: 'integer' },
     createdAt: dateTime, updatedAt: dateTime, resolvedAt: { ...dateTime, nullable: true }, closedAt: { ...dateTime, nullable: true }, cancelledAt: { ...dateTime, nullable: true },
@@ -851,7 +851,7 @@ const complaintPresignResult = {
   properties: {
     attachmentId: str(), uploadUrl: str('https://api.cloudinary.com/v1_1/<cloud>/image/upload'), method: str('POST'), contentType: str('multipart/form-data'),
     fileFieldName: str('file'), fields: { type: 'object', additionalProperties: { type: 'string' }, description: 'Send every field as a form field together with the file. Do not change them' },
-    fileKey: str('ezehub/<tenantId>/complaints/<complaintId>/<uuid>', { description: 'Pass this in `attachments` when you post a comment' }),
+    fileKey: str('ezehub/<tenantId>/complaints/<complaintId>/<random>', { description: 'Pass this in `attachments` when you post a comment' }),
     expiresAt: dateTime, maxFileSizeBytes: { type: 'integer' },
   },
 };
@@ -876,7 +876,7 @@ const complaintListParams = (staff) => [
   queryParam('search', { type: 'string' }, 'Matches the ticket number, title or description'),
   queryParam('sortBy', { type: 'string', enum: ['createdAt', 'updatedAt', 'priority'] }),
   queryParam('sortOrder', { type: 'string', enum: ['asc', 'desc'] }),
-  ...(staff ? [queryParam('buildingId', { type: 'string', format: 'uuid' }), queryParam('assignedStaffId', { type: 'string', format: 'uuid' }), queryParam('residentId', { type: 'string', format: 'uuid' })] : []),
+  ...(staff ? [queryParam('buildingId', { type: 'integer', format: 'int64' }), queryParam('assignedStaffId', { type: 'integer', format: 'int64' }), queryParam('residentId', { type: 'integer', format: 'int64' })] : []),
 ];
 
 /**
@@ -944,14 +944,14 @@ const buildComplaintPaths = (prefix, tag, { staff }) => {
       get: {
         tags: [tag], summary: 'Complaint details',
         description: `Full details: staff assigned, status timeline, signed attachment links and \`allowedActions\`. ${who}`,
-        parameters: uuidIdParam, responses: { 200: envelope(complaintDetailSchema), ...failed({ 404: { description: 'Not found (or not yours)' } }) },
+        parameters: idPathParams, responses: { 200: envelope(complaintDetailSchema), ...failed({ 404: { description: 'Not found (or not yours)' } }) },
       },
     },
     [`${prefix}/{id}/cancel`]: {
       post: {
         tags: [tag], summary: 'Cancel a complaint',
         description: `${residentOnlyNote} Only while nobody has been assigned. Returns the updated complaint (status CANCELLED).`,
-        parameters: uuidIdParam,
+        parameters: idPathParams,
         requestBody: { content: { 'application/json': { schema: { type: 'object', properties: { reason: str('Sorted out', { description: 'Optional, up to 300 characters' }) } } } } },
         responses: { 200: envelope(complaintDetailSchema, 'Cancelled complaint'), ...failed({ 404: { description: 'Not found (or not yours)' }, 409: { description: 'COMPLAINT_ALREADY_ASSIGNED, COMPLAINT_ALREADY_CANCELLED or COMPLAINT_NOT_CANCELLABLE' } }) },
       },
@@ -960,7 +960,7 @@ const buildComplaintPaths = (prefix, tag, { staff }) => {
       post: {
         tags: [tag], summary: 'Get a signed upload for a file',
         description: 'Checks the file details against `config.attachments`, then returns a signed direct upload to private cloud storage. Post the file as `multipart/form-data` to `uploadUrl` with all `fields` plus the file in `fileFieldName`. Then send `fileKey` in `attachments` when you post a comment. Rate limited.',
-        parameters: uuidIdParam,
+        parameters: idPathParams,
         requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['fileName', 'mimeType', 'size'], properties: { fileName: str('leak.png'), mimeType: str('image/png', { enum: ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'] }), size: { type: 'integer', example: 120345, description: 'File size in bytes' } } } } } },
         responses: { 200: envelope(complaintPresignResult, 'Signed upload'), ...failed({ 404: { description: 'Not found (or not yours)' }, 409: { description: 'COMPLAINT_CANCELLED or ATTACHMENT_LIMIT_REACHED' }, 422: { description: 'ATTACHMENT_TYPE_NOT_ALLOWED or ATTACHMENT_TOO_LARGE' }, 429: rateLimited, 503: { description: 'File uploads are not available (ATTACHMENTS_UNAVAILABLE)' } }) },
       },
@@ -968,13 +968,13 @@ const buildComplaintPaths = (prefix, tag, { staff }) => {
     [`${prefix}/{id}/comments`]: {
       get: {
         tags: [tag], summary: 'List comments (replies)', description: `Oldest first. ${who}`,
-        parameters: [...uuidIdParam, ...pageParams],
+        parameters: [...idPathParams, ...pageParams],
         responses: { 200: paged(complaintCommentView, 'Paginated comments'), ...failed({ 404: { description: 'Not found (or not yours)' } }) },
       },
       post: {
         tags: [tag], summary: 'Add a comment (reply)',
         description: 'The other side is notified. Supports an optional `Idempotency-Key`. Rate limited. Files must be uploaded first (see the presign endpoint); they are checked with the storage provider here.',
-        parameters: [...uuidIdParam, idempotencyHeader(false)],
+        parameters: [...idPathParams, idempotencyHeader(false)],
         requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['comment'], properties: { comment: str('Thanks, it is fixed', { description: '1 to 1000 characters' }), attachments: { type: 'array', maxItems: 5, items: { type: 'string' }, description: 'File keys from the presign step (strings, or objects with `fileKey`)' } } } } } },
         responses: { 201: envelope(complaintCommentView, 'Comment added'), ...failed({ 404: { description: 'Not found (or not yours)' }, 409: { description: 'COMPLAINT_CANCELLED, ATTACHMENT_LIMIT_REACHED or IDEMPOTENCY_IN_FLIGHT' }, 422: { description: 'Validation error, ATTACHMENT_NOT_FOUND, ATTACHMENT_NOT_UPLOADED, ATTACHMENT_TOO_LARGE or ATTACHMENT_TYPE_NOT_ALLOWED' }, 429: rateLimited }) },
       },
@@ -983,7 +983,7 @@ const buildComplaintPaths = (prefix, tag, { staff }) => {
       post: {
         tags: [tag], summary: 'Rate the resolution',
         description: `${residentOnlyNote} Only once, after the complaint is RESOLVED or CLOSED. Offered when \`allowedActions\` has FEEDBACK. Cleared if the complaint is reopened.`,
-        parameters: uuidIdParam,
+        parameters: idPathParams,
         requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['rating'], properties: { rating: { type: 'integer', minimum: 1, maximum: 5 }, review: str('Quick fix', { description: 'Optional, up to 1000 characters' }) } } } } },
         responses: { 200: envelope(complaintDetailSchema, 'Updated complaint'), ...failed({ 404: { description: 'Not found (or not yours)' }, 409: { description: 'FEEDBACK_NOT_ALLOWED' }, 422: { description: 'Validation error' } }) },
       },
@@ -992,7 +992,7 @@ const buildComplaintPaths = (prefix, tag, { staff }) => {
       post: {
         tags: [tag], summary: 'Reopen a resolved complaint',
         description: `${residentOnlyNote} Within the allowed window and reopen limit (see \`config.reopen\`); offered when \`allowedActions\` has REOPEN. The reason is also added as a comment. Status becomes REOPENED.`,
-        parameters: uuidIdParam,
+        parameters: idPathParams,
         requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['reason'], properties: { reason: str('The leak came back', { description: '5 to 500 characters' }) } } } } },
         responses: { 200: envelope(complaintDetailSchema, 'Reopened complaint'), ...failed({ 404: { description: 'Not found (or not yours)' }, 409: { description: 'REOPEN_NOT_ALLOWED, REOPEN_WINDOW_EXPIRED or REOPEN_LIMIT_REACHED' }, 422: { description: 'Validation error' } }) },
       },
@@ -1001,8 +1001,8 @@ const buildComplaintPaths = (prefix, tag, { staff }) => {
       post: {
         tags: [tag], summary: 'Assign a complaint to a staff member',
         description: `Staff only. ${perm('complaints:manage')} Moves OPEN or REOPENED complaints to ASSIGNED, notifies the resident. Same as \`/tenant/complaints/{id}/assign\` but returns the full complaint.`,
-        parameters: uuidIdParam,
-        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['assignedStaffId'], properties: { assignedStaffId: { type: 'string', format: 'uuid' } } } } } },
+        parameters: idPathParams,
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['assignedStaffId'], properties: { assignedStaffId: { type: 'integer', format: 'int64' } } } } } },
         responses: { 200: envelope(complaintDetailSchema, 'Updated complaint'), ...failed({ 404: { description: 'Complaint or staff member not found' }, 409: { description: 'COMPLAINT_CANCELLED or COMPLAINT_CHANGED' }, 422: { description: 'STAFF_NOT_ACTIVE' } }) },
       },
     },
@@ -1010,7 +1010,7 @@ const buildComplaintPaths = (prefix, tag, { staff }) => {
       post: {
         tags: [tag], summary: 'Change the status of a complaint',
         description: `Staff only. ${perm('complaints:manage')} Cancelled complaints cannot be changed. Notifies the resident. Same as \`PUT /tenant/complaints/{id}/status\` but returns the full complaint.`,
-        parameters: uuidIdParam,
+        parameters: idPathParams,
         requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['status'], properties: { status: { type: 'string', enum: ['OPEN', 'ASSIGNED', 'IN_PROGRESS', 'RESOLVED', 'CLOSED', 'REJECTED'] }, resolution: str('Replaced the washer') } } } } },
         responses: { 200: envelope(complaintDetailSchema, 'Updated complaint'), ...failed({ 404: { description: 'Not found' }, 409: { description: 'COMPLAINT_CANCELLED or COMPLAINT_CHANGED' }, 422: { description: 'Validation error' } }) },
       },
@@ -1035,7 +1035,7 @@ const profileSchema = {
   type: 'object',
   description: 'The fields depend on who is signed in (`scope`). `editableFields` lists what this user may change with PUT /auth/me.',
   properties: {
-    id: { type: 'string', format: 'uuid' }, scope: { type: 'string', enum: ['PLATFORM', 'TENANT', 'RESIDENT'] },
+    id: { type: 'integer', format: 'int64' }, scope: { type: 'string', enum: ['PLATFORM', 'TENANT', 'RESIDENT'] },
     firstName: { type: 'string' }, lastName: { type: 'string' }, name: { type: 'string', description: 'Employees only' },
     email: { type: 'string', nullable: true }, phone: { type: 'string', nullable: true },
     avatar: { type: 'string', nullable: true, description: 'Photo URL (residents: profilePhoto)' },
@@ -1240,7 +1240,7 @@ const options = {
         RentCharge: {
           type: 'object',
           properties: {
-            id: { type: 'string', format: 'uuid' },
+            id: { type: 'integer', format: 'int64' },
             month: { type: 'integer', example: 7 },
             year: { type: 'integer', example: 2026 },
             rentAmount: { type: 'number', example: 8000 },
@@ -1256,7 +1256,7 @@ const options = {
         Payment: {
           type: 'object',
           properties: {
-            id: { type: 'string', format: 'uuid' },
+            id: { type: 'integer', format: 'int64' },
             amount: { type: 'number' },
             method: { type: 'string', enum: ['CASH', 'UPI', 'BANK_TRANSFER', 'CARD', 'CHEQUE', 'ONLINE'] },
             status: { type: 'string', enum: ['PENDING', 'PAID', 'CANCELLED'] },
@@ -1392,19 +1392,19 @@ const options = {
           tags: ['Platform - Tenants'],
           summary: 'Get tenant details',
           description: 'Includes the subscription and a `billing` block: rate per bed, custom-rate flag, billable beds, estimated monthly amount and trial status.',
-          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer', format: 'int64' } }],
           responses: { 200: { description: 'Tenant details with billing summary' } },
         },
         put: {
           tags: ['Platform - Tenants'],
           summary: 'Update tenant',
-          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer', format: 'int64' } }],
           responses: { 200: { description: 'Tenant updated' } },
         },
         delete: {
           tags: ['Platform - Tenants'],
           summary: 'Soft delete tenant',
-          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer', format: 'int64' } }],
           responses: { 200: { description: 'Tenant deleted' } },
         },
       },
@@ -1412,7 +1412,7 @@ const options = {
         post: {
           tags: ['Platform - Tenants'],
           summary: 'Suspend a tenant',
-          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer', format: 'int64' } }],
           responses: { 200: { description: 'Tenant suspended' } },
         },
       },
@@ -1420,7 +1420,7 @@ const options = {
         post: {
           tags: ['Platform - Tenants'],
           summary: 'Activate a tenant',
-          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer', format: 'int64' } }],
           responses: { 200: { description: 'Tenant activated' } },
         },
       },
@@ -1455,14 +1455,14 @@ const options = {
         get: {
           tags: ['Platform - Billing'],
           summary: 'Get all invoices for a tenant',
-          parameters: [{ name: 'tenantId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+          parameters: [{ name: 'tenantId', in: 'path', required: true, schema: { type: 'integer', format: 'int64' } }],
           responses: { 200: { description: 'List of invoices' } },
         },
         post: {
           tags: ['Platform - Billing'],
           summary: 'Generate a new invoice for a tenant',
           description: 'Bills every bed that exists today (empty or occupied, in live buildings) at the tenant\'s current rate per bed, plus one line for each enabled add-on feature that has a price (per bed × beds, or flat), plus the current tax %. The lines are saved in `lineItems`. The bed count, rate and tax % are saved on the invoice and never recalculated. The billing period starts when the free trial or current paid period ends and lasts 30 days. Fails with 422 if the tenant has no beds or the total would be 0.',
-          parameters: [{ name: 'tenantId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+          parameters: [{ name: 'tenantId', in: 'path', required: true, schema: { type: 'integer', format: 'int64' } }],
           responses: { 201: { description: 'Invoice generated (includes bedCount, ratePerBed, taxPercent, amount, tax, total)' }, 422: { description: 'No beds to bill, or total is 0' } },
         },
       },
@@ -1470,7 +1470,7 @@ const options = {
         post: {
           tags: ['Platform - Billing'],
           summary: 'Confirm tenant payment (extends subscription)',
-          parameters: [{ name: 'invoiceId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+          parameters: [{ name: 'invoiceId', in: 'path', required: true, schema: { type: 'integer', format: 'int64' } }],
           responses: { 200: { description: 'Payment confirmed, subscription extended' } },
         },
       },
@@ -1478,7 +1478,7 @@ const options = {
         post: {
           tags: ['Platform - Billing'],
           summary: 'Reject tenant payment proof',
-          parameters: [{ name: 'invoiceId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+          parameters: [{ name: 'invoiceId', in: 'path', required: true, schema: { type: 'integer', format: 'int64' } }],
           requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties: { reason: { type: 'string' } } } } } },
           responses: { 200: { description: 'Payment rejected, tenant notified' } },
         },
@@ -1487,7 +1487,7 @@ const options = {
         post: {
           tags: ['Platform - Billing'],
           summary: 'Put tenant on hold',
-          parameters: [{ name: 'tenantId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+          parameters: [{ name: 'tenantId', in: 'path', required: true, schema: { type: 'integer', format: 'int64' } }],
           responses: { 200: { description: 'Tenant on hold' } },
         },
       },
@@ -1495,7 +1495,7 @@ const options = {
         post: {
           tags: ['Platform - Billing'],
           summary: 'Permanently dismiss tenant',
-          parameters: [{ name: 'tenantId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+          parameters: [{ name: 'tenantId', in: 'path', required: true, schema: { type: 'integer', format: 'int64' } }],
           responses: { 200: { description: 'Tenant dismissed' } },
         },
       },
@@ -1511,7 +1511,7 @@ const options = {
         post: {
           tags: ['Subscription'],
           summary: 'Submit payment proof for invoice (Tenant)',
-          parameters: [{ name: 'invoiceId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+          parameters: [{ name: 'invoiceId', in: 'path', required: true, schema: { type: 'integer', format: 'int64' } }],
           requestBody: { required: true, content: { 'multipart/form-data': { schema: { type: 'object', required: ['transactionId'], properties: { transactionId: { type: 'string' }, paymentMethod: { type: 'string', default: 'UPI' }, proof: { type: 'string', format: 'binary' }, notes: { type: 'string' } } } } } },
           responses: { 200: { description: 'Payment proof submitted' } },
         },
@@ -1571,12 +1571,12 @@ const options = {
         },
       },
       '/tenant/buildings/{id}': {
-        get: { tags: ['Tenant - Buildings'], summary: 'Get building details', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }], responses: { 200: { description: 'Building details' } } },
-        put: { tags: ['Tenant - Buildings'], summary: 'Update building', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }], responses: { 200: { description: 'Building updated' } } },
-        delete: { tags: ['Tenant - Buildings'], summary: 'Soft delete building', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }], responses: { 200: { description: 'Building deleted' } } },
+        get: { tags: ['Tenant - Buildings'], summary: 'Get building details', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer', format: 'int64' } }], responses: { 200: { description: 'Building details' } } },
+        put: { tags: ['Tenant - Buildings'], summary: 'Update building', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer', format: 'int64' } }], responses: { 200: { description: 'Building updated' } } },
+        delete: { tags: ['Tenant - Buildings'], summary: 'Soft delete building', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer', format: 'int64' } }], responses: { 200: { description: 'Building deleted' } } },
       },
       '/tenant/buildings/{id}/stats': {
-        get: { tags: ['Tenant - Buildings'], summary: 'Get building statistics', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }], responses: { 200: { description: 'Building stats' } } },
+        get: { tags: ['Tenant - Buildings'], summary: 'Get building statistics', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer', format: 'int64' } }], responses: { 200: { description: 'Building stats' } } },
       },
       '/tenant/building-types': {
         get: { tags: ['Tenant - Buildings'], summary: 'Get building types', responses: { 200: { description: 'List of building types' } } },
@@ -1590,9 +1590,9 @@ const options = {
         post: { tags: ['Tenant - Floors'], summary: 'Create floor', requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['buildingId', 'name', 'number'], properties: { buildingId: { type: 'string' }, name: { type: 'string' }, number: { type: 'integer' } } } } } }, responses: { 201: { description: 'Floor created' } } },
       },
       '/tenant/floors/{id}': {
-        get: { tags: ['Tenant - Floors'], summary: 'Get floor', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }], responses: { 200: { description: 'Floor details' } } },
-        put: { tags: ['Tenant - Floors'], summary: 'Update floor', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }], responses: { 200: { description: 'Floor updated' } } },
-        delete: { tags: ['Tenant - Floors'], summary: 'Delete floor', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }], responses: { 200: { description: 'Floor deleted' } } },
+        get: { tags: ['Tenant - Floors'], summary: 'Get floor', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer', format: 'int64' } }], responses: { 200: { description: 'Floor details' } } },
+        put: { tags: ['Tenant - Floors'], summary: 'Update floor', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer', format: 'int64' } }], responses: { 200: { description: 'Floor updated' } } },
+        delete: { tags: ['Tenant - Floors'], summary: 'Delete floor', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer', format: 'int64' } }], responses: { 200: { description: 'Floor deleted' } } },
       },
 
       // ═══════════════════════════════════════════════════════════
@@ -1603,9 +1603,9 @@ const options = {
         post: { tags: ['Tenant - Rooms'], summary: 'Create room', requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['floorId', 'name', 'number', 'type'], properties: { floorId: { type: 'string' }, name: { type: 'string' }, number: { type: 'string' }, type: { type: 'string' }, capacity: { type: 'integer' } } } } } }, responses: { 201: { description: 'Room created' } } },
       },
       '/tenant/rooms/{id}': {
-        get: { tags: ['Tenant - Rooms'], summary: 'Get room', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }], responses: { 200: { description: 'Room details' } } },
-        put: { tags: ['Tenant - Rooms'], summary: 'Update room', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }], responses: { 200: { description: 'Room updated' } } },
-        delete: { tags: ['Tenant - Rooms'], summary: 'Delete room', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }], responses: { 200: { description: 'Room deleted' } } },
+        get: { tags: ['Tenant - Rooms'], summary: 'Get room', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer', format: 'int64' } }], responses: { 200: { description: 'Room details' } } },
+        put: { tags: ['Tenant - Rooms'], summary: 'Update room', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer', format: 'int64' } }], responses: { 200: { description: 'Room updated' } } },
+        delete: { tags: ['Tenant - Rooms'], summary: 'Delete room', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer', format: 'int64' } }], responses: { 200: { description: 'Room deleted' } } },
       },
 
       // ═══════════════════════════════════════════════════════════
@@ -1616,9 +1616,9 @@ const options = {
         post: { tags: ['Tenant - Beds'], summary: 'Create bed', requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['roomId', 'number', 'rentAmount'], properties: { roomId: { type: 'string' }, number: { type: 'string' }, rentAmount: { type: 'number' }, type: { type: 'string' } } } } } }, responses: { 201: { description: 'Bed created' } } },
       },
       '/tenant/beds/{id}': {
-        get: { tags: ['Tenant - Beds'], summary: 'Get bed', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }], responses: { 200: { description: 'Bed details' } } },
-        put: { tags: ['Tenant - Beds'], summary: 'Update bed', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }], responses: { 200: { description: 'Bed updated' } } },
-        delete: { tags: ['Tenant - Beds'], summary: 'Delete bed', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }], responses: { 200: { description: 'Bed deleted' } } },
+        get: { tags: ['Tenant - Beds'], summary: 'Get bed', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer', format: 'int64' } }], responses: { 200: { description: 'Bed details' } } },
+        put: { tags: ['Tenant - Beds'], summary: 'Update bed', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer', format: 'int64' } }], responses: { 200: { description: 'Bed updated' } } },
+        delete: { tags: ['Tenant - Beds'], summary: 'Delete bed', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer', format: 'int64' } }], responses: { 200: { description: 'Bed deleted' } } },
       },
 
       // ═══════════════════════════════════════════════════════════
@@ -1645,15 +1645,15 @@ const options = {
         },
       },
       '/tenant/residents/{id}': {
-        get: { tags: ['Tenant - Residents'], summary: 'Get resident profile', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }], responses: { 200: { description: 'Resident details with payments, complaints history' } } },
-        put: { tags: ['Tenant - Residents'], summary: 'Update resident', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }], responses: { 200: { description: 'Resident updated' } } },
-        delete: { tags: ['Tenant - Residents'], summary: 'Soft delete resident', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }], responses: { 200: { description: 'Resident deleted' } } },
+        get: { tags: ['Tenant - Residents'], summary: 'Get resident profile', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer', format: 'int64' } }], responses: { 200: { description: 'Resident details with payments, complaints history' } } },
+        put: { tags: ['Tenant - Residents'], summary: 'Update resident', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer', format: 'int64' } }], responses: { 200: { description: 'Resident updated' } } },
+        delete: { tags: ['Tenant - Residents'], summary: 'Soft delete resident', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer', format: 'int64' } }], responses: { 200: { description: 'Resident deleted' } } },
       },
       '/tenant/residents/{id}/transfer': {
         post: {
           tags: ['Tenant - Residents'],
           summary: 'Transfer resident to another bed',
-          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer', format: 'int64' } }],
           requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['toBedId'], properties: { toBedId: { type: 'string' }, reason: { type: 'string' } } } } } },
           responses: { 200: { description: 'Resident transferred' } },
         },
@@ -1662,7 +1662,7 @@ const options = {
         post: {
           tags: ['Tenant - Residents'],
           summary: 'Check-out resident',
-          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer', format: 'int64' } }],
           requestBody: { content: { 'application/json': { schema: { type: 'object', properties: { checkOutDate: { type: 'string', format: 'date' }, notes: { type: 'string' } } } } } },
           responses: { 200: { description: 'Resident checked out' } },
         },
@@ -1676,15 +1676,15 @@ const options = {
         post: { tags: ['Tenant - Staff'], summary: 'Create staff member', requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['firstName', 'lastName', 'email', 'phone', 'roleId', 'joiningDate'], properties: { firstName: { type: 'string' }, lastName: { type: 'string' }, email: { type: 'string' }, phone: { type: 'string' }, roleId: { type: 'string' }, buildingId: { type: 'string' }, department: { type: 'string' }, designation: { type: 'string' }, salary: { type: 'number' }, joiningDate: { type: 'string', format: 'date' } } } } } }, responses: { 201: { description: 'Staff created' } } },
       },
       '/tenant/staff/{id}': {
-        get: { tags: ['Tenant - Staff'], summary: 'Get staff details', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }], responses: { 200: { description: 'Staff details' } } },
-        put: { tags: ['Tenant - Staff'], summary: 'Update staff', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }], responses: { 200: { description: 'Staff updated' } } },
-        delete: { tags: ['Tenant - Staff'], summary: 'Delete staff', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }], responses: { 200: { description: 'Staff deleted' } } },
+        get: { tags: ['Tenant - Staff'], summary: 'Get staff details', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer', format: 'int64' } }], responses: { 200: { description: 'Staff details' } } },
+        put: { tags: ['Tenant - Staff'], summary: 'Update staff', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer', format: 'int64' } }], responses: { 200: { description: 'Staff updated' } } },
+        delete: { tags: ['Tenant - Staff'], summary: 'Delete staff', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer', format: 'int64' } }], responses: { 200: { description: 'Staff deleted' } } },
       },
       '/tenant/attendance': {
         post: { tags: ['Tenant - Staff'], summary: 'Record attendance', requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['staffId', 'date', 'status'], properties: { staffId: { type: 'string' }, date: { type: 'string', format: 'date' }, checkIn: { type: 'string' }, checkOut: { type: 'string' }, status: { type: 'string', enum: ['PRESENT', 'ABSENT', 'HALF_DAY', 'LATE'] } } } } } }, responses: { 201: { description: 'Attendance recorded' } } },
       },
       '/tenant/staff/{id}/leave': {
-        post: { tags: ['Tenant - Staff'], summary: 'Create leave request', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }], requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['startDate', 'endDate', 'reason'], properties: { startDate: { type: 'string', format: 'date' }, endDate: { type: 'string', format: 'date' }, reason: { type: 'string' } } } } } }, responses: { 201: { description: 'Leave request created' } } },
+        post: { tags: ['Tenant - Staff'], summary: 'Create leave request', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer', format: 'int64' } }], requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['startDate', 'endDate', 'reason'], properties: { startDate: { type: 'string', format: 'date' }, endDate: { type: 'string', format: 'date' }, reason: { type: 'string' } } } } } }, responses: { 201: { description: 'Leave request created' } } },
       },
       '/tenant/staff/{id}/leave/{leaveId}': {
         put: { tags: ['Tenant - Staff'], summary: 'Approve/reject leave', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }, { name: 'leaveId', in: 'path', required: true, schema: { type: 'string' } }], requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['status'], properties: { status: { type: 'string', enum: ['APPROVED', 'REJECTED'] } } } } } }, responses: { 200: { description: 'Leave status updated' } } },
@@ -1731,7 +1731,7 @@ const options = {
         put: {
           tags: ['Tenant - Rent'],
           summary: 'Update rent charge (add utilities, late fee, discount)',
-          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer', format: 'int64' } }],
           requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties: { rentAmount: { type: 'number' }, electricity: { type: 'number' }, water: { type: 'number' }, wifi: { type: 'number' }, laundry: { type: 'number' }, food: { type: 'number' }, parking: { type: 'number' }, maintenance: { type: 'number' }, lateFee: { type: 'number' }, discount: { type: 'number' } } } } } },
           responses: { 200: { description: 'Charge updated with recalculated total' } },
         },
@@ -1775,7 +1775,7 @@ const options = {
           tags: ['Tenant - Payments'],
           summary: 'Confirm resident payment proof',
           description: 'Marks the payment as PAID, updates the associated rent charge paid amount, and notifies the resident.',
-          parameters: [{ name: 'paymentId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+          parameters: [{ name: 'paymentId', in: 'path', required: true, schema: { type: 'integer', format: 'int64' } }],
           responses: {
             200: { description: 'Payment confirmed, rent charge updated, resident notified' },
             404: { description: 'Pending payment not found' },
@@ -1787,7 +1787,7 @@ const options = {
           tags: ['Tenant - Payments'],
           summary: 'Reject resident payment proof',
           description: 'Marks the payment as CANCELLED with a reason. Resident is notified to resubmit.',
-          parameters: [{ name: 'paymentId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+          parameters: [{ name: 'paymentId', in: 'path', required: true, schema: { type: 'integer', format: 'int64' } }],
           requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties: { reason: { type: 'string', example: 'Invalid transaction ID, amount mismatch' } } } } } },
           responses: {
             200: { description: 'Payment rejected, resident notified' },
@@ -1823,16 +1823,16 @@ const options = {
         post: { tags: ['Tenant - Complaints'], summary: 'Create complaint (by staff)', requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['buildingId', 'title', 'description'], properties: { buildingId: { type: 'string' }, title: { type: 'string' }, description: { type: 'string' }, category: { type: 'string' }, priority: { type: 'string', enum: ['LOW', 'MEDIUM', 'HIGH', 'URGENT'] } } } } } }, responses: { 201: { description: 'Complaint created' } } },
       },
       '/tenant/complaints/{id}': {
-        get: { tags: ['Tenant - Complaints'], summary: 'Get complaint details', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }], responses: { 200: { description: 'Complaint details' } } },
+        get: { tags: ['Tenant - Complaints'], summary: 'Get complaint details', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer', format: 'int64' } }], responses: { 200: { description: 'Complaint details' } } },
       },
       '/tenant/complaints/{id}/assign': {
-        post: { tags: ['Tenant - Complaints'], summary: 'Assign complaint to staff', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }], requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['staffId'], properties: { staffId: { type: 'string' } } } } } }, responses: { 200: { description: 'Complaint assigned' } } },
+        post: { tags: ['Tenant - Complaints'], summary: 'Assign complaint to staff', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer', format: 'int64' } }], requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['staffId'], properties: { staffId: { type: 'string' } } } } } }, responses: { 200: { description: 'Complaint assigned' } } },
       },
       '/tenant/complaints/{id}/status': {
-        put: { tags: ['Tenant - Complaints'], summary: 'Update complaint status', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }], requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['status'], properties: { status: { type: 'string', enum: ['OPEN', 'ASSIGNED', 'IN_PROGRESS', 'RESOLVED', 'CLOSED'] }, resolution: { type: 'string' } } } } } }, responses: { 200: { description: 'Status updated' } } },
+        put: { tags: ['Tenant - Complaints'], summary: 'Update complaint status', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer', format: 'int64' } }], requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['status'], properties: { status: { type: 'string', enum: ['OPEN', 'ASSIGNED', 'IN_PROGRESS', 'RESOLVED', 'CLOSED'] }, resolution: { type: 'string' } } } } } }, responses: { 200: { description: 'Status updated' } } },
       },
       '/tenant/complaints/{id}/comments': {
-        post: { tags: ['Tenant - Complaints'], summary: 'Add comment to complaint', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }], requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['comment'], properties: { comment: { type: 'string' }, attachments: { type: 'array', items: { type: 'string' }, description: 'File keys from `POST /complaints/{id}/attachments/presign`' } } } } } }, responses: { 201: { description: 'Comment added' } } },
+        post: { tags: ['Tenant - Complaints'], summary: 'Add comment to complaint', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer', format: 'int64' } }], requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['comment'], properties: { comment: { type: 'string' }, attachments: { type: 'array', items: { type: 'string' }, description: 'File keys from `POST /complaints/{id}/attachments/presign`' } } } } } }, responses: { 201: { description: 'Comment added' } } },
       },
 
       // ═══════════════════════════════════════════════════════════
@@ -1843,16 +1843,16 @@ const options = {
         post: { tags: ['Tenant - Visitors'], summary: 'Register visitor', requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['buildingId', 'name', 'phone', 'hostName', 'hostPhone'], properties: { buildingId: { type: 'string' }, name: { type: 'string' }, phone: { type: 'string' }, purpose: { type: 'string' }, hostName: { type: 'string' }, hostPhone: { type: 'string' } } } } } }, responses: { 201: { description: 'Visitor registered' } } },
       },
       '/tenant/visitors/{id}': {
-        get: { tags: ['Tenant - Visitors'], summary: 'Get visitor details', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }], responses: { 200: { description: 'Visitor details' } } },
+        get: { tags: ['Tenant - Visitors'], summary: 'Get visitor details', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer', format: 'int64' } }], responses: { 200: { description: 'Visitor details' } } },
       },
       '/tenant/visitors/{id}/verify-otp': {
-        post: { tags: ['Tenant - Visitors'], summary: 'Verify visitor OTP', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }], requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['otp'], properties: { otp: { type: 'string' } } } } } }, responses: { 200: { description: 'OTP verified' } } },
+        post: { tags: ['Tenant - Visitors'], summary: 'Verify visitor OTP', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer', format: 'int64' } }], requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['otp'], properties: { otp: { type: 'string' } } } } } }, responses: { 200: { description: 'OTP verified' } } },
       },
       '/tenant/visitors/{id}/check-in': {
-        post: { tags: ['Tenant - Visitors'], summary: 'Check-in visitor', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }], responses: { 200: { description: 'Visitor checked in' } } },
+        post: { tags: ['Tenant - Visitors'], summary: 'Check-in visitor', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer', format: 'int64' } }], responses: { 200: { description: 'Visitor checked in' } } },
       },
       '/tenant/visitors/{id}/check-out': {
-        post: { tags: ['Tenant - Visitors'], summary: 'Check-out visitor', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }], responses: { 200: { description: 'Visitor checked out' } } },
+        post: { tags: ['Tenant - Visitors'], summary: 'Check-out visitor', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer', format: 'int64' } }], responses: { 200: { description: 'Visitor checked out' } } },
       },
 
       // ═══════════════════════════════════════════════════════════
@@ -1878,8 +1878,8 @@ const options = {
         post: { tags: ['Tenant - Maintenance'], summary: 'Create maintenance request', requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['buildingId', 'title', 'description'], properties: { buildingId: { type: 'string' }, roomId: { type: 'string' }, title: { type: 'string' }, description: { type: 'string' }, priority: { type: 'string', enum: ['LOW', 'MEDIUM', 'HIGH', 'URGENT'] }, assignedStaffId: { type: 'string' }, scheduledDate: { type: 'string', format: 'date' } } } } } }, responses: { 201: { description: 'Request created' } } },
       },
       '/tenant/maintenance/{id}': {
-        get: { tags: ['Tenant - Maintenance'], summary: 'Get maintenance request', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }], responses: { 200: { description: 'Request details' } } },
-        put: { tags: ['Tenant - Maintenance'], summary: 'Update maintenance request', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }], responses: { 200: { description: 'Request updated' } } },
+        get: { tags: ['Tenant - Maintenance'], summary: 'Get maintenance request', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer', format: 'int64' } }], responses: { 200: { description: 'Request details' } } },
+        put: { tags: ['Tenant - Maintenance'], summary: 'Update maintenance request', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer', format: 'int64' } }], responses: { 200: { description: 'Request updated' } } },
       },
 
       // ═══════════════════════════════════════════════════════════
@@ -1889,10 +1889,10 @@ const options = {
         get: { tags: ['Tenant - Documents'], summary: 'List documents', responses: { 200: { description: 'Documents list' } } },
       },
       '/tenant/documents/upload': {
-        post: { tags: ['Tenant - Documents'], summary: 'Upload document', requestBody: { required: true, content: { 'multipart/form-data': { schema: { type: 'object', required: ['file'], properties: { file: { type: 'string', format: 'binary' }, residentId: { type: 'string', format: 'uuid' }, entityType: { type: 'string', description: 'Defaults to "general"' }, entityId: { type: 'string' }, name: { type: 'string', description: 'Defaults to the file name' } } } } } }, responses: { 201: { description: 'Document uploaded' } } },
+        post: { tags: ['Tenant - Documents'], summary: 'Upload document', requestBody: { required: true, content: { 'multipart/form-data': { schema: { type: 'object', required: ['file'], properties: { file: { type: 'string', format: 'binary' }, residentId: { type: 'integer', format: 'int64' }, entityType: { type: 'string', description: 'Defaults to "general"' }, entityId: { type: 'string' }, name: { type: 'string', description: 'Defaults to the file name' } } } } } }, responses: { 201: { description: 'Document uploaded' } } },
       },
       '/tenant/documents/{id}': {
-        delete: { tags: ['Tenant - Documents'], summary: 'Delete document', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }], responses: { 200: { description: 'Document deleted' } } },
+        delete: { tags: ['Tenant - Documents'], summary: 'Delete document', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer', format: 'int64' } }], responses: { 200: { description: 'Document deleted' } } },
       },
 
       // ═══════════════════════════════════════════════════════════
@@ -1903,7 +1903,7 @@ const options = {
         post: { tags: ['Tenant - Notifications'], summary: 'Create notification', requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['userId', 'userType', 'title', 'message'], properties: { userId: { type: 'string' }, userType: { type: 'string', enum: ['TENANT', 'RESIDENT'] }, title: { type: 'string' }, message: { type: 'string' }, channel: { type: 'string', enum: ['IN_APP', 'EMAIL', 'SMS', 'PUSH'] } } } } } }, responses: { 201: { description: 'Notification created' } } },
       },
       '/tenant/notifications/{id}/read': {
-        put: { tags: ['Tenant - Notifications'], summary: 'Mark notification as read', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }], responses: { 200: { description: 'Marked as read' } } },
+        put: { tags: ['Tenant - Notifications'], summary: 'Mark notification as read', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer', format: 'int64' } }], responses: { 200: { description: 'Marked as read' } } },
       },
       '/tenant/notifications/read-all': {
         put: { tags: ['Tenant - Notifications'], summary: 'Mark all notifications as read', responses: { 200: { description: 'All marked as read' } } },
@@ -1944,7 +1944,7 @@ const options = {
           tags: ['Resident - Rent & Payments'],
           summary: 'Submit payment proof for a rent charge',
           description: 'After paying via UPI/Bank, resident submits transaction ID and optional screenshot as proof. Payment stays in PENDING status until tenant admin confirms.',
-          parameters: [{ name: 'chargeId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' }, description: 'The rent charge ID to pay for' }],
+          parameters: [{ name: 'chargeId', in: 'path', required: true, schema: { type: 'integer', format: 'int64' }, description: 'The rent charge ID to pay for' }],
           requestBody: {
             required: true,
             content: {
@@ -2014,7 +2014,7 @@ const options = {
         put: {
           tags: ['Resident - Notifications'],
           summary: 'Mark notification as read',
-          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer', format: 'int64' } }],
           responses: { 200: { description: 'Marked as read' } },
         },
       },
@@ -2080,14 +2080,14 @@ const options = {
         post: { tags: ['Tenant - Roles'], summary: 'Create a new role', description: 'Requires the `roles:manage` permission. A role can only be accessed by the tenant that owns it (other tenants get 404). Platform permissions (tenants:*, platform:*) cannot be granted (403).', requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['name'], properties: { name: { type: 'string' }, description: { type: 'string' }, permissionIds: { type: 'array', items: { type: 'string' } } } } } } }, responses: { 201: { description: 'Role created' } } },
       },
       '/tenant/roles/{id}': {
-        put: { tags: ['Tenant - Roles'], summary: 'Update role name / description', description: 'Requires the `roles:manage` permission. A role can only be accessed by the tenant that owns it (other tenants get 404).', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }], responses: { 200: { description: 'Role updated' }, 404: { description: 'Role not found (or owned by another tenant)' } } },
-        delete: { tags: ['Tenant - Roles'], summary: 'Delete role', description: 'Requires the `roles:manage` permission. A role can only be accessed by the tenant that owns it (other tenants get 404). System roles and roles still assigned to users or staff cannot be deleted (409).', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }], responses: { 200: { description: 'Role deleted' }, 404: { description: 'Role not found (or owned by another tenant)' }, 409: { description: 'System role, or still assigned to users / staff' } } },
+        put: { tags: ['Tenant - Roles'], summary: 'Update role name / description', description: 'Requires the `roles:manage` permission. A role can only be accessed by the tenant that owns it (other tenants get 404).', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer', format: 'int64' } }], responses: { 200: { description: 'Role updated' }, 404: { description: 'Role not found (or owned by another tenant)' } } },
+        delete: { tags: ['Tenant - Roles'], summary: 'Delete role', description: 'Requires the `roles:manage` permission. A role can only be accessed by the tenant that owns it (other tenants get 404). System roles and roles still assigned to users or staff cannot be deleted (409).', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer', format: 'int64' } }], responses: { 200: { description: 'Role deleted' }, 404: { description: 'Role not found (or owned by another tenant)' }, 409: { description: 'System role, or still assigned to users / staff' } } },
       },
       '/tenant/permissions': {
         get: { tags: ['Tenant - Roles'], summary: 'List all available permissions', description: 'Requires the `roles:manage` permission.', responses: { 200: { description: 'All system permissions grouped by module' } } },
       },
       '/tenant/roles/{id}/permissions': {
-        put: { tags: ['Tenant - Roles'], summary: 'Replace the permissions of a role', description: 'Requires the `roles:manage` permission. A role can only be accessed by the tenant that owns it (other tenants get 404). Send the complete list; platform permissions cannot be granted (403) and unknown ids are rejected (422). The change is atomic.', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }], requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['permissionIds'], properties: { permissionIds: { type: 'array', items: { type: 'string' } } } } } } }, responses: { 200: { description: 'Permissions updated' } } },
+        put: { tags: ['Tenant - Roles'], summary: 'Replace the permissions of a role', description: 'Requires the `roles:manage` permission. A role can only be accessed by the tenant that owns it (other tenants get 404). Send the complete list; platform permissions cannot be granted (403) and unknown ids are rejected (422). The change is atomic.', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer', format: 'int64' } }], requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['permissionIds'], properties: { permissionIds: { type: 'array', items: { type: 'string' } } } } } } }, responses: { 200: { description: 'Permissions updated' } } },
       },
 
       // ═══════════════════════════════════════════════════════════

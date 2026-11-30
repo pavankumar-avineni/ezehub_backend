@@ -1,3 +1,4 @@
+import { bindIdParams } from '../utils/ids.js';
 import { Router } from 'express';
 import { authenticate } from '../middleware/auth.js';
 import { requireTenant } from '../middleware/authorize.js';
@@ -6,7 +7,7 @@ import { requireFeature } from '../middleware/feature.js';
 import razorpayService from '../services/razorpay.service.js';
 import { successResponse } from '../utils/response.js';
 
-const router = Router();
+const router = bindIdParams(Router());
 
 // ─── TENANT SUBSCRIPTION PAYMENTS (Tenant → Platform) ────────────
 

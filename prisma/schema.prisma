@@ -250,14 +250,14 @@ enum AgreementStatus {
 // ═══════════════════════════════════════════════════════════════
 
 model PlatformUser {
-  id           String    @id @default(uuid())
+  id           BigInt    @id @default(autoincrement())
   email        String    @unique
   passwordHash String    @map("password_hash")
   firstName    String    @map("first_name")
   lastName     String    @map("last_name")
   phone        String?
   avatar       String?
-  roleId       String    @map("role_id")
+  roleId       BigInt    @map("role_id")
   isActive     Boolean   @default(true) @map("is_active")
   lastLoginAt  DateTime? @map("last_login_at")
   createdAt    DateTime  @default(now()) @map("created_at")
@@ -270,7 +270,7 @@ model PlatformUser {
   personalPhone      String?          @map("personal_phone")
   department         String?
   designation        String?
-  reportsToId        String?          @map("reports_to_id")
+  reportsToId        BigInt?          @map("reports_to_id")
   joiningDate        DateTime?        @map("joining_date") @db.Date
   employmentType     EmploymentType   @default(FULL_TIME) @map("employment_type")
   address            String?
@@ -289,7 +289,7 @@ model PlatformUser {
   passwordChangedAt  DateTime?        @map("password_changed_at")
   /// Access tokens issued before this moment are rejected (force logout).
   sessionsValidAfter DateTime?        @map("sessions_valid_after")
-  createdById        String?          @map("created_by_id")
+  createdById        BigInt?          @map("created_by_id")
 
   role          Role           @relation(fields: [roleId], references: [id])
   refreshTokens RefreshToken[]
@@ -320,8 +320,8 @@ enum EmployeeStatus {
 
 /// Every sign-in attempt by a platform employee.
 model PlatformLoginHistory {
-  id             String    @id @default(uuid())
-  platformUserId String?   @map("platform_user_id")
+  id             BigInt    @id @default(autoincrement())
+  platformUserId BigInt?   @map("platform_user_id")
   email          String
   success        Boolean
   failureReason  String?   @map("failure_reason")
@@ -338,14 +338,14 @@ model PlatformLoginHistory {
 
 /// Who did what on the platform. Names are copied in so the record stays readable if an employee is edited later.
 model PlatformActivityLog {
-  id         String   @id @default(uuid())
-  actorId    String?  @map("actor_id")
+  id         BigInt   @id @default(autoincrement())
+  actorId    BigInt?  @map("actor_id")
   actorName  String?  @map("actor_name")
   actorEmail String?  @map("actor_email")
   event      String
   entity     String
   entityId   String?  @map("entity_id")
-  tenantId   String?  @map("tenant_id")
+  tenantId   BigInt?  @map("tenant_id")
   summary    String
   details    Json?
   ipAddress  String?  @map("ip_address")
@@ -362,12 +362,12 @@ model PlatformActivityLog {
 
 /// History of which employee maintains which tenant.
 model TenantAssignmentHistory {
-  id           String   @id @default(uuid())
-  tenantId     String   @map("tenant_id")
-  fromUserId   String?  @map("from_user_id")
-  toUserId     String?  @map("to_user_id")
+  id           BigInt   @id @default(autoincrement())
+  tenantId     BigInt   @map("tenant_id")
+  fromUserId   BigInt?  @map("from_user_id")
+  toUserId     BigInt?  @map("to_user_id")
   reason       String?
-  assignedById String?  @map("assigned_by_id")
+  assignedById BigInt?  @map("assigned_by_id")
   createdAt    DateTime @default(now()) @map("created_at")
 
   tenant Tenant @relation(fields: [tenantId], references: [id])
@@ -378,12 +378,12 @@ model TenantAssignmentHistory {
 }
 
 model Role {
-  id          String    @id @default(uuid())
+  id          BigInt    @id @default(autoincrement())
   name        String
   code        String    @unique
   description String?
   scope       UserScope
-  tenantId    String?   @map("tenant_id")
+  tenantId    BigInt?   @map("tenant_id")
   isSystem    Boolean   @default(false) @map("is_system")
   createdAt   DateTime  @default(now()) @map("created_at")
   updatedAt   DateTime  @updatedAt @map("updated_at")
@@ -401,7 +401,7 @@ model Role {
 }
 
 model Permission {
-  id          String   @id @default(uuid())
+  id          BigInt   @id @default(autoincrement())
   name        String
   code        String   @unique
   module      String
@@ -414,9 +414,9 @@ model Permission {
 }
 
 model RolePermission {
-  id           String @id @default(uuid())
-  roleId       String @map("role_id")
-  permissionId String @map("permission_id")
+  id           BigInt @id @default(autoincrement())
+  roleId       BigInt @map("role_id")
+  permissionId BigInt @map("permission_id")
 
   role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
   permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
@@ -426,7 +426,7 @@ model RolePermission {
 }
 
 model Tenant {
-  id              String       @id @default(uuid())
+  id              BigInt       @id @default(autoincrement())
   name            String
   email           String
   phone           String?
@@ -445,9 +445,9 @@ model Tenant {
   activatedAt     DateTime?    @map("activated_at")
   suspendedAt     DateTime?    @map("suspended_at")
   /// Platform employee who onboarded this tenant.
-  createdById     String?      @map("created_by_id")
+  createdById     BigInt?      @map("created_by_id")
   /// Platform employee who currently maintains this tenant.
-  accountManagerId String?     @map("account_manager_id")
+  accountManagerId BigInt?     @map("account_manager_id")
   accountManagerAssignedAt DateTime? @map("account_manager_assigned_at")
   createdAt       DateTime     @default(now()) @map("created_at")
   updatedAt       DateTime     @updatedAt @map("updated_at")
@@ -489,8 +489,8 @@ model Tenant {
 }
 
 model Subscription {
-  id              String             @id @default(uuid())
-  tenantId        String             @unique @map("tenant_id")
+  id              BigInt             @id @default(autoincrement())
+  tenantId        BigInt             @unique @map("tenant_id")
   status          SubscriptionStatus @default(TRIAL)
   // Per-bed pricing: tenants pay ratePerBed for every bed, every month.
   ratePerBed      Decimal            @default(20) @map("rate_per_bed") @db.Decimal(10, 2)
@@ -512,14 +512,14 @@ model Subscription {
 
 /// One row per change of a tenant's per-bed rate (audit trail).
 model SubscriptionRateHistory {
-  id             String   @id @default(uuid())
-  tenantId       String   @map("tenant_id")
-  subscriptionId String   @map("subscription_id")
+  id             BigInt   @id @default(autoincrement())
+  tenantId       BigInt   @map("tenant_id")
+  subscriptionId BigInt   @map("subscription_id")
   oldRate        Decimal? @map("old_rate") @db.Decimal(10, 2)
   newRate        Decimal  @map("new_rate") @db.Decimal(10, 2)
   isCustomRate   Boolean  @map("is_custom_rate")
   reason         String?
-  changedBy      String?  @map("changed_by")
+  changedBy      BigInt?  @map("changed_by")
   createdAt      DateTime @default(now()) @map("created_at")
 
   subscription Subscription @relation(fields: [subscriptionId], references: [id])
@@ -530,13 +530,13 @@ model SubscriptionRateHistory {
 
 /// Platform-wide billing defaults. Single row with id = 'default'.
 model BillingSettings {
-  id                String   @id @default("default")
+  id                BigInt   @id @default(1)
   defaultRatePerBed Decimal  @default(20) @map("default_rate_per_bed") @db.Decimal(10, 2)
   trialDays         Int      @default(15) @map("trial_days")
   taxPercent        Decimal  @default(0) @map("tax_percent") @db.Decimal(5, 2)
   /// Add-on feature codes given to new tenants when none are chosen (self sign-up, or create without `features`).
   defaultFeatures   String[] @default([]) @map("default_features")
-  updatedBy         String?  @map("updated_by")
+  updatedBy         BigInt?  @map("updated_by")
   updatedAt         DateTime @updatedAt @map("updated_at")
 
   @@map("billing_settings")
@@ -549,7 +549,7 @@ enum FeaturePriceType {
 
 /// Product feature catalog. Code/group/core flag are owned by the code, price and availability by the platform admin.
 model Feature {
-  id          String           @id @default(uuid())
+  id          BigInt           @id @default(autoincrement())
   code        String           @unique
   name        String
   description String?
@@ -571,15 +571,15 @@ model Feature {
 
 /// An add-on feature assigned to a tenant. Core features need no row.
 model TenantFeature {
-  id          String    @id @default(uuid())
-  tenantId    String    @map("tenant_id")
-  featureId   String    @map("feature_id")
+  id          BigInt    @id @default(autoincrement())
+  tenantId    BigInt    @map("tenant_id")
+  featureId   BigInt    @map("feature_id")
   isEnabled   Boolean   @default(true) @map("is_enabled")
   /// null = use the catalog price. Same price type as the catalog feature.
   customPrice Decimal?  @map("custom_price") @db.Decimal(10, 2)
   enabledAt   DateTime  @default(now()) @map("enabled_at")
   disabledAt  DateTime? @map("disabled_at")
-  enabledBy   String?   @map("enabled_by")
+  enabledBy   BigInt?   @map("enabled_by")
   createdAt   DateTime  @default(now()) @map("created_at")
   updatedAt   DateTime  @updatedAt @map("updated_at")
 
@@ -592,14 +592,14 @@ model TenantFeature {
 
 /// Audit trail for feature changes. tenantId null = a catalog-level change.
 model FeatureChangeLog {
-  id          String   @id @default(uuid())
-  tenantId    String?  @map("tenant_id")
+  id          BigInt   @id @default(autoincrement())
+  tenantId    BigInt?  @map("tenant_id")
   featureCode String   @map("feature_code")
   action      String
   oldValue    Json?    @map("old_value")
   newValue    Json?    @map("new_value")
   reason      String?
-  changedBy   String?  @map("changed_by")
+  changedBy   BigInt?  @map("changed_by")
   createdAt   DateTime @default(now()) @map("created_at")
 
   @@index([tenantId, createdAt])
@@ -608,9 +608,9 @@ model FeatureChangeLog {
 }
 
 model BillingInvoice {
-  id              String        @id @default(uuid())
-  subscriptionId  String        @map("subscription_id")
-  tenantId        String        @map("tenant_id")
+  id              BigInt        @id @default(autoincrement())
+  subscriptionId  BigInt        @map("subscription_id")
+  tenantId        BigInt        @map("tenant_id")
   invoiceNumber   String        @unique @map("invoice_number")
   /// Old plan name, only present on invoices created before per-bed pricing.
   legacyPlan      String?       @map("plan")
@@ -629,11 +629,11 @@ model BillingInvoice {
   dueDate         DateTime      @map("due_date")
   paidAt          DateTime?     @map("paid_at")
   paymentMethod   String?       @map("payment_method")
-  transactionId   String?       @map("transaction_id")
+  transactionId   BigInt?       @map("transaction_id")
   paymentProofUrl String?       @map("payment_proof_url")
   notes           String?
-  createdBy       String?       @map("created_by")
-  confirmedBy     String?       @map("confirmed_by")
+  createdBy       BigInt?       @map("created_by")
+  confirmedBy     BigInt?       @map("confirmed_by")
   createdAt       DateTime      @default(now()) @map("created_at")
 
   subscription Subscription @relation(fields: [subscriptionId], references: [id])
@@ -646,8 +646,8 @@ model BillingInvoice {
 }
 
 model Device {
-  id           String    @id @default(uuid())
-  tenantId     String    @map("tenant_id")
+  id           BigInt    @id @default(autoincrement())
+  tenantId     BigInt    @map("tenant_id")
   name         String
   deviceId     String    @unique @map("device_id")
   type         String
@@ -669,15 +669,15 @@ model Device {
 // ═══════════════════════════════════════════════════════════════
 
 model TenantUser {
-  id           String    @id @default(uuid())
-  tenantId     String    @map("tenant_id")
+  id           BigInt    @id @default(autoincrement())
+  tenantId     BigInt    @map("tenant_id")
   email        String
   passwordHash String    @map("password_hash")
   firstName    String    @map("first_name")
   lastName     String    @map("last_name")
   phone        String?
   avatar       String?
-  roleId       String    @map("role_id")
+  roleId       BigInt    @map("role_id")
   isActive     Boolean   @default(true) @map("is_active")
   lastLoginAt  DateTime? @map("last_login_at")
   createdAt    DateTime  @default(now()) @map("created_at")
@@ -696,11 +696,11 @@ model TenantUser {
 }
 
 model RefreshToken {
-  id             String    @id @default(uuid())
+  id             BigInt    @id @default(autoincrement())
   token          String    @unique
-  platformUserId String?   @map("platform_user_id")
-  tenantUserId   String?   @map("tenant_user_id")
-  residentId     String?   @map("resident_id")
+  platformUserId BigInt?   @map("platform_user_id")
+  tenantUserId   BigInt?   @map("tenant_user_id")
+  residentId     BigInt?   @map("resident_id")
   expiresAt      DateTime  @map("expires_at")
   createdAt      DateTime  @default(now()) @map("created_at")
   revokedAt      DateTime? @map("revoked_at")
@@ -718,8 +718,8 @@ model RefreshToken {
 // ═══════════════════════════════════════════════════════════════
 
 model BuildingType {
-  id          String    @id @default(uuid())
-  tenantId    String?   @map("tenant_id")
+  id          BigInt    @id @default(autoincrement())
+  tenantId    BigInt?   @map("tenant_id")
   name        String
   description String?
   config      Json      @default("{}")
@@ -737,9 +737,9 @@ model BuildingType {
 }
 
 model Building {
-  id             String    @id @default(uuid())
-  tenantId       String    @map("tenant_id")
-  buildingTypeId String    @map("building_type_id")
+  id             BigInt    @id @default(autoincrement())
+  tenantId       BigInt    @map("tenant_id")
+  buildingTypeId BigInt    @map("building_type_id")
   name           String
   code           String
   address        String
@@ -774,9 +774,9 @@ model Building {
 }
 
 model Floor {
-  id         String    @id @default(uuid())
-  buildingId String    @map("building_id")
-  tenantId   String    @map("tenant_id")
+  id         BigInt    @id @default(autoincrement())
+  buildingId BigInt    @map("building_id")
+  tenantId   BigInt    @map("tenant_id")
   name       String
   number     Int
   totalRooms Int       @default(0) @map("total_rooms")
@@ -795,10 +795,10 @@ model Floor {
 }
 
 model Room {
-  id         String     @id @default(uuid())
-  floorId    String     @map("floor_id")
-  buildingId String     @map("building_id")
-  tenantId   String     @map("tenant_id")
+  id         BigInt     @id @default(autoincrement())
+  floorId    BigInt     @map("floor_id")
+  buildingId BigInt     @map("building_id")
+  tenantId   BigInt     @map("tenant_id")
   name       String
   number     String
   type       String?
@@ -824,10 +824,10 @@ model Room {
 }
 
 model Bed {
-  id         String    @id @default(uuid())
-  roomId     String    @map("room_id")
-  buildingId String    @map("building_id")
-  tenantId   String    @map("tenant_id")
+  id         BigInt    @id @default(autoincrement())
+  roomId     BigInt    @map("room_id")
+  buildingId BigInt    @map("building_id")
+  tenantId   BigInt    @map("tenant_id")
   label      String
   rentAmount Decimal   @default(0) @map("rent_amount") @db.Decimal(12, 2)
   status     BedStatus @default(AVAILABLE)
@@ -851,9 +851,9 @@ model Bed {
 // ═══════════════════════════════════════════════════════════════
 
 model Resident {
-  id               String         @id @default(uuid())
-  tenantId         String         @map("tenant_id")
-  bedId            String?        @map("bed_id")
+  id               BigInt         @id @default(autoincrement())
+  tenantId         BigInt         @map("tenant_id")
+  bedId            BigInt?        @map("bed_id")
   firstName        String         @map("first_name")
   lastName         String         @map("last_name")
   email            String?
@@ -909,9 +909,9 @@ model Resident {
 }
 
 model Agreement {
-  id           String          @id @default(uuid())
-  tenantId     String          @map("tenant_id")
-  residentId   String          @map("resident_id")
+  id           BigInt          @id @default(autoincrement())
+  tenantId     BigInt          @map("tenant_id")
+  residentId   BigInt          @map("resident_id")
   startDate    DateTime        @map("start_date")
   endDate      DateTime        @map("end_date")
   rentAmount   Decimal         @map("rent_amount") @db.Decimal(12, 2)
@@ -933,11 +933,11 @@ model Agreement {
 }
 
 model TransferHistory {
-  id           String   @id @default(uuid())
-  tenantId     String   @map("tenant_id")
-  residentId   String   @map("resident_id")
-  fromBedId    String?  @map("from_bed_id")
-  toBedId      String   @map("to_bed_id")
+  id           BigInt   @id @default(autoincrement())
+  tenantId     BigInt   @map("tenant_id")
+  residentId   BigInt   @map("resident_id")
+  fromBedId    BigInt?  @map("from_bed_id")
+  toBedId      BigInt   @map("to_bed_id")
   reason       String?
   transferredAt DateTime @default(now()) @map("transferred_at")
   createdAt    DateTime @default(now()) @map("created_at")
@@ -956,11 +956,11 @@ model TransferHistory {
 // ═══════════════════════════════════════════════════════════════
 
 model Staff {
-  id             String      @id @default(uuid())
-  tenantId       String      @map("tenant_id")
-  tenantUserId   String?     @unique @map("tenant_user_id")
-  buildingId     String?     @map("building_id")
-  roleId         String      @map("role_id")
+  id             BigInt      @id @default(autoincrement())
+  tenantId       BigInt      @map("tenant_id")
+  tenantUserId   BigInt?     @unique @map("tenant_user_id")
+  buildingId     BigInt?     @map("building_id")
+  roleId         BigInt      @map("role_id")
   employeeCode   String      @map("employee_code")
   firstName      String      @map("first_name")
   lastName       String      @map("last_name")
@@ -992,9 +992,9 @@ model Staff {
 }
 
 model Attendance {
-  id        String           @id @default(uuid())
-  tenantId  String           @map("tenant_id")
-  staffId   String           @map("staff_id")
+  id        BigInt           @id @default(autoincrement())
+  tenantId  BigInt           @map("tenant_id")
+  staffId   BigInt           @map("staff_id")
   date      DateTime         @db.Date
   checkIn   DateTime?        @map("check_in")
   checkOut  DateTime?        @map("check_out")
@@ -1010,14 +1010,14 @@ model Attendance {
 }
 
 model LeaveRequest {
-  id        String      @id @default(uuid())
-  tenantId  String      @map("tenant_id")
-  staffId   String      @map("staff_id")
+  id        BigInt      @id @default(autoincrement())
+  tenantId  BigInt      @map("tenant_id")
+  staffId   BigInt      @map("staff_id")
   startDate DateTime    @map("start_date") @db.Date
   endDate   DateTime    @map("end_date") @db.Date
   reason    String
   status    LeaveStatus @default(PENDING)
-  approvedBy String?    @map("approved_by")
+  approvedBy BigInt?    @map("approved_by")
   approvedAt DateTime?  @map("approved_at")
   createdAt DateTime    @default(now()) @map("created_at")
   updatedAt DateTime    @updatedAt @map("updated_at")
@@ -1034,11 +1034,11 @@ model LeaveRequest {
 // ═══════════════════════════════════════════════════════════════
 
 model InventoryItem {
-  id                 String             @id @default(uuid())
-  tenantId           String             @map("tenant_id")
-  buildingId         String             @map("building_id")
-  roomId             String?            @map("room_id")
-  assignedResidentId String?            @map("assigned_resident_id")
+  id                 BigInt             @id @default(autoincrement())
+  tenantId           BigInt             @map("tenant_id")
+  buildingId         BigInt             @map("building_id")
+  roomId             BigInt?            @map("room_id")
+  assignedResidentId BigInt?            @map("assigned_resident_id")
   name               String
   category           String
   uniqueCode         String             @map("unique_code")
@@ -1086,18 +1086,18 @@ model InventoryItem {
 }
 
 model InventoryHistory {
-  id              String             @id @default(uuid())
-  inventoryItemId String             @map("inventory_item_id")
+  id              BigInt             @id @default(autoincrement())
+  inventoryItemId BigInt             @map("inventory_item_id")
   action          String
-  fromBuildingId  String?            @map("from_building_id")
-  toBuildingId    String?            @map("to_building_id")
-  fromRoomId      String?            @map("from_room_id")
-  toRoomId        String?            @map("to_room_id")
-  residentId      String?            @map("resident_id")
+  fromBuildingId  BigInt?            @map("from_building_id")
+  toBuildingId    BigInt?            @map("to_building_id")
+  fromRoomId      BigInt?            @map("from_room_id")
+  toRoomId        BigInt?            @map("to_room_id")
+  residentId      BigInt?            @map("resident_id")
   condition       InventoryCondition
   status          InventoryStatus?
   notes           String?
-  performedBy     String?            @map("performed_by")
+  performedBy     BigInt?            @map("performed_by")
   createdAt       DateTime           @default(now()) @map("created_at")
 
   inventoryItem InventoryItem @relation(fields: [inventoryItemId], references: [id])
@@ -1108,16 +1108,16 @@ model InventoryHistory {
 }
 
 model InventoryAttachment {
-  id              String    @id @default(uuid())
-  tenantId        String    @map("tenant_id")
-  inventoryItemId String    @map("inventory_item_id")
+  id              BigInt    @id @default(autoincrement())
+  tenantId        BigInt    @map("tenant_id")
+  inventoryItemId BigInt    @map("inventory_item_id")
   kind            String    @default("IMAGE")
   name            String
   url             String
   publicId        String?   @map("public_id")
   size            Int?
   mimeType        String?   @map("mime_type")
-  uploadedBy      String?   @map("uploaded_by")
+  uploadedBy      BigInt?   @map("uploaded_by")
   createdAt       DateTime  @default(now()) @map("created_at")
   deletedAt       DateTime? @map("deleted_at")
 
@@ -1129,9 +1129,9 @@ model InventoryAttachment {
 }
 
 model InventoryServiceLog {
-  id              String                 @id @default(uuid())
-  tenantId        String                 @map("tenant_id")
-  inventoryItemId String                 @map("inventory_item_id")
+  id              BigInt                 @id @default(autoincrement())
+  tenantId        BigInt                 @map("tenant_id")
+  inventoryItemId BigInt                 @map("inventory_item_id")
   type            InventoryServiceType   @default(REPAIR)
   status          InventoryServiceStatus @default(OPEN)
   description     String
@@ -1142,7 +1142,7 @@ model InventoryServiceLog {
   nextServiceDate DateTime?              @map("next_service_date")
   previousStatus  InventoryStatus?       @map("previous_status")
   resolution      String?
-  createdBy       String?                @map("created_by")
+  createdBy       BigInt?                @map("created_by")
   createdAt       DateTime               @default(now()) @map("created_at")
   updatedAt       DateTime               @updatedAt @map("updated_at")
 
@@ -1154,14 +1154,14 @@ model InventoryServiceLog {
 }
 
 model InventoryAudit {
-  id          String               @id @default(uuid())
-  tenantId    String               @map("tenant_id")
-  buildingId  String               @map("building_id")
-  roomId      String?              @map("room_id")
+  id          BigInt               @id @default(autoincrement())
+  tenantId    BigInt               @map("tenant_id")
+  buildingId  BigInt               @map("building_id")
+  roomId      BigInt?              @map("room_id")
   title       String
   status      InventoryAuditStatus @default(IN_PROGRESS)
   notes       String?
-  startedBy   String?              @map("started_by")
+  startedBy   BigInt?              @map("started_by")
   startedAt   DateTime             @default(now()) @map("started_at")
   completedAt DateTime?            @map("completed_at")
   createdAt   DateTime             @default(now()) @map("created_at")
@@ -1175,12 +1175,12 @@ model InventoryAudit {
 }
 
 model InventoryAuditItem {
-  id              String               @id @default(uuid())
-  auditId         String               @map("audit_id")
-  inventoryItemId String               @map("inventory_item_id")
+  id              BigInt               @id @default(autoincrement())
+  auditId         BigInt               @map("audit_id")
+  inventoryItemId BigInt               @map("inventory_item_id")
   result          InventoryAuditResult @default(PENDING)
-  expectedRoomId  String?              @map("expected_room_id")
-  foundRoomId     String?              @map("found_room_id")
+  expectedRoomId  BigInt?              @map("expected_room_id")
+  foundRoomId     BigInt?              @map("found_room_id")
   scannedAt       DateTime?            @map("scanned_at")
   notes           String?
 
@@ -1197,9 +1197,9 @@ model InventoryAuditItem {
 // ═══════════════════════════════════════════════════════════════
 
 model RentCharge {
-  id          String        @id @default(uuid())
-  tenantId    String        @map("tenant_id")
-  residentId  String        @map("resident_id")
+  id          BigInt        @id @default(autoincrement())
+  tenantId    BigInt        @map("tenant_id")
+  residentId  BigInt        @map("resident_id")
   month       Int
   year        Int
   rentAmount  Decimal       @default(0) @map("rent_amount") @db.Decimal(12, 2)
@@ -1233,18 +1233,18 @@ model RentCharge {
 }
 
 model Payment {
-  id              String        @id @default(uuid())
-  tenantId        String        @map("tenant_id")
-  residentId      String        @map("resident_id")
-  rentChargeId    String?       @map("rent_charge_id")
+  id              BigInt        @id @default(autoincrement())
+  tenantId        BigInt        @map("tenant_id")
+  residentId      BigInt        @map("resident_id")
+  rentChargeId    BigInt?       @map("rent_charge_id")
   amount          Decimal       @db.Decimal(12, 2)
   method          PaymentMethod
   status          PaymentStatus @default(PAID)
-  transactionId   String?       @map("transaction_id")
+  transactionId   BigInt?       @map("transaction_id")
   receiptNumber   String?       @unique @map("receipt_number")
   paymentProofUrl String?       @map("payment_proof_url")
   notes           String?
-  confirmedBy     String?       @map("confirmed_by")
+  confirmedBy     BigInt?       @map("confirmed_by")
   confirmedAt     DateTime?     @map("confirmed_at")
   rejectedReason  String?       @map("rejected_reason")
   paidAt          DateTime      @default(now()) @map("paid_at")
@@ -1261,10 +1261,10 @@ model Payment {
 }
 
 model Invoice {
-  id            String        @id @default(uuid())
-  tenantId      String        @map("tenant_id")
+  id            BigInt        @id @default(autoincrement())
+  tenantId      BigInt        @map("tenant_id")
   invoiceNumber String        @unique @map("invoice_number")
-  residentId    String?       @map("resident_id")
+  residentId    BigInt?       @map("resident_id")
   items         Json          @default("[]")
   subtotal      Decimal       @db.Decimal(12, 2)
   tax           Decimal       @default(0) @db.Decimal(12, 2)
@@ -1287,12 +1287,12 @@ model Invoice {
 // ═══════════════════════════════════════════════════════════════
 
 model Complaint {
-  id              String            @id @default(uuid())
-  tenantId        String            @map("tenant_id")
-  residentId      String            @map("resident_id")
-  buildingId      String            @map("building_id")
-  roomId          String?           @map("room_id")
-  assignedStaffId String?           @map("assigned_staff_id")
+  id              BigInt            @id @default(autoincrement())
+  tenantId        BigInt            @map("tenant_id")
+  residentId      BigInt            @map("resident_id")
+  buildingId      BigInt            @map("building_id")
+  roomId          BigInt?           @map("room_id")
+  assignedStaffId BigInt?           @map("assigned_staff_id")
   /// Human readable number shown to everyone, unique per tenant (CMP-000123).
   ticketNumber    String            @map("ticket_number")
   title           String
@@ -1339,13 +1339,13 @@ model Complaint {
 
 /// Status timeline of a complaint (what happened, when, and who did it).
 model ComplaintEvent {
-  id          String          @id @default(uuid())
-  complaintId String          @map("complaint_id")
+  id          BigInt          @id @default(autoincrement())
+  complaintId BigInt          @map("complaint_id")
   type        String
   fromStatus  ComplaintStatus? @map("from_status")
   toStatus    ComplaintStatus? @map("to_status")
   actorType   String          @map("actor_type")
-  actorId     String?         @map("actor_id")
+  actorId     BigInt?         @map("actor_id")
   actorName   String?         @map("actor_name")
   message     String?
   metadata    Json?
@@ -1359,10 +1359,10 @@ model ComplaintEvent {
 
 /// A file uploaded straight to cloud storage using a signed upload from the presign endpoint.
 model ComplaintAttachment {
-  id               String    @id @default(uuid())
-  tenantId         String    @map("tenant_id")
-  complaintId      String    @map("complaint_id")
-  commentId        String?   @map("comment_id")
+  id               BigInt    @id @default(autoincrement())
+  tenantId         BigInt    @map("tenant_id")
+  complaintId      BigInt    @map("complaint_id")
+  commentId        BigInt?   @map("comment_id")
   /// Storage key (Cloudinary public id).
   fileKey          String    @unique @map("file_key")
   resourceType     String    @default("image") @map("resource_type")
@@ -1373,7 +1373,7 @@ model ComplaintAttachment {
   /// PENDING = presigned, not linked yet. ATTACHED = verified and linked to a comment.
   status           String    @default("PENDING")
   uploadedByType   String    @map("uploaded_by_type")
-  uploadedById     String    @map("uploaded_by_id")
+  uploadedById     BigInt    @map("uploaded_by_id")
   presignExpiresAt DateTime  @map("presign_expires_at")
   attachedAt       DateTime? @map("attached_at")
   createdAt        DateTime  @default(now()) @map("created_at")
@@ -1388,7 +1388,7 @@ model ComplaintAttachment {
 
 /// One counter per tenant for ticket numbers.
 model ComplaintSequence {
-  tenantId  String @id @map("tenant_id")
+  tenantId  BigInt @id @map("tenant_id")
   lastValue Int    @default(0) @map("last_value")
 
   @@map("complaint_sequences")
@@ -1396,7 +1396,7 @@ model ComplaintSequence {
 
 /// Stores the outcome of requests sent with an Idempotency-Key so a retry never repeats the action.
 model IdempotencyKey {
-  id             String   @id @default(uuid())
+  id             BigInt   @id @default(autoincrement())
   scope          String
   key            String
   requestHash    String   @map("request_hash")
@@ -1414,9 +1414,9 @@ model IdempotencyKey {
 }
 
 model ComplaintComment {
-  id          String   @id @default(uuid())
-  complaintId String   @map("complaint_id")
-  userId      String   @map("user_id")
+  id          BigInt   @id @default(autoincrement())
+  complaintId BigInt   @map("complaint_id")
+  userId      BigInt   @map("user_id")
   userType    String   @map("user_type")
   comment     String
   /// Legacy list of file URLs. New files are rows in complaint_attachments.
@@ -1436,16 +1436,16 @@ model ComplaintComment {
 // ═══════════════════════════════════════════════════════════════
 
 model Visitor {
-  id            String        @id @default(uuid())
-  tenantId      String        @map("tenant_id")
-  buildingId    String        @map("building_id")
+  id            BigInt        @id @default(autoincrement())
+  tenantId      BigInt        @map("tenant_id")
+  buildingId    BigInt        @map("building_id")
   name          String
   phone         String
   email         String?
   purpose       String
   hostName      String?       @map("host_name")
   hostPhone     String?       @map("host_phone")
-  residentId    String?       @map("resident_id")
+  residentId    BigInt?       @map("resident_id")
   idProofType   String?       @map("id_proof_type")
   idProofNumber String?       @map("id_proof_number")
   vehicleNumber String?       @map("vehicle_number")
@@ -1472,9 +1472,9 @@ model Visitor {
 // ═══════════════════════════════════════════════════════════════
 
 model IncomeRecord {
-  id          String   @id @default(uuid())
-  tenantId    String   @map("tenant_id")
-  buildingId  String?  @map("building_id")
+  id          BigInt   @id @default(autoincrement())
+  tenantId    BigInt   @map("tenant_id")
+  buildingId  BigInt?  @map("building_id")
   category    String
   amount      Decimal  @db.Decimal(12, 2)
   description String?
@@ -1493,9 +1493,9 @@ model IncomeRecord {
 }
 
 model ExpenseRecord {
-  id          String   @id @default(uuid())
-  tenantId    String   @map("tenant_id")
-  buildingId  String?  @map("building_id")
+  id          BigInt   @id @default(autoincrement())
+  tenantId    BigInt   @map("tenant_id")
+  buildingId  BigInt?  @map("building_id")
   category    String
   amount      Decimal  @db.Decimal(12, 2)
   description String?
@@ -1514,8 +1514,8 @@ model ExpenseRecord {
 }
 
 model ExpenseCategory {
-  id        String   @id @default(uuid())
-  tenantId  String?  @map("tenant_id")
+  id        BigInt   @id @default(autoincrement())
+  tenantId  BigInt?  @map("tenant_id")
   name      String
   isSystem  Boolean  @default(false) @map("is_system")
   createdAt DateTime @default(now()) @map("created_at")
@@ -1529,11 +1529,11 @@ model ExpenseCategory {
 // ═══════════════════════════════════════════════════════════════
 
 model MaintenanceRequest {
-  id              String            @id @default(uuid())
-  tenantId        String            @map("tenant_id")
-  buildingId      String            @map("building_id")
-  roomId          String?           @map("room_id")
-  assignedStaffId String?           @map("assigned_staff_id")
+  id              BigInt            @id @default(autoincrement())
+  tenantId        BigInt            @map("tenant_id")
+  buildingId      BigInt            @map("building_id")
+  roomId          BigInt?           @map("room_id")
+  assignedStaffId BigInt?           @map("assigned_staff_id")
   title           String
   description     String
   category        String
@@ -1561,9 +1561,9 @@ model MaintenanceRequest {
 // ═══════════════════════════════════════════════════════════════
 
 model Notification {
-  id        String              @id @default(uuid())
-  tenantId  String?             @map("tenant_id")
-  userId    String              @map("user_id")
+  id        BigInt              @id @default(autoincrement())
+  tenantId  BigInt?             @map("tenant_id")
+  userId    BigInt              @map("user_id")
   userType  String              @map("user_type")
   title     String
   message   String
@@ -1585,9 +1585,9 @@ model Notification {
 }
 
 model Document {
-  id           String       @id @default(uuid())
-  tenantId     String       @map("tenant_id")
-  residentId   String?      @map("resident_id")
+  id           BigInt       @id @default(autoincrement())
+  tenantId     BigInt       @map("tenant_id")
+  residentId   BigInt?      @map("resident_id")
   entityType   String       @map("entity_type")
   entityId     String?      @map("entity_id")
   name         String
@@ -1597,7 +1597,7 @@ model Document {
   size         Int?
   mimeType     String?      @map("mime_type")
   metadata     Json         @default("{}")
-  uploadedBy   String?      @map("uploaded_by")
+  uploadedBy   BigInt?      @map("uploaded_by")
   createdAt    DateTime     @default(now()) @map("created_at")
   deletedAt    DateTime?    @map("deleted_at")
 
@@ -1614,10 +1614,10 @@ model Document {
 // ═══════════════════════════════════════════════════════════════
 
 model AuditLog {
-  id             String      @id @default(uuid())
-  tenantId       String?     @map("tenant_id")
-  platformUserId String?     @map("platform_user_id")
-  tenantUserId   String?     @map("tenant_user_id")
+  id             BigInt      @id @default(autoincrement())
+  tenantId       BigInt?     @map("tenant_id")
+  platformUserId BigInt?     @map("platform_user_id")
+  tenantUserId   BigInt?     @map("tenant_user_id")
   action         AuditAction
   entity         String
   entityId       String?     @map("entity_id")
@@ -1654,8 +1654,8 @@ enum DiscountScope {
 }
 
 model Discount {
-  id            String        @id @default(uuid())
-  tenantId      String        @map("tenant_id")
+  id            BigInt        @id @default(autoincrement())
+  tenantId      BigInt        @map("tenant_id")
   name          String
   description   String?
   type          DiscountType
@@ -1687,8 +1687,8 @@ model Discount {
 // ═══════════════════════════════════════════════════════════════
 
 model Promotion {
-  id            String    @id @default(uuid())
-  tenantId      String    @map("tenant_id")
+  id            BigInt    @id @default(autoincrement())
+  tenantId      BigInt    @map("tenant_id")
   businessName  String    @map("business_name")
   category      String
   description   String?
@@ -1724,9 +1724,9 @@ enum MealType {
 }
 
 model FoodMenu {
-  id         String   @id @default(uuid())
-  tenantId   String   @map("tenant_id")
-  buildingId String   @map("building_id")
+  id         BigInt   @id @default(autoincrement())
+  tenantId   BigInt   @map("tenant_id")
+  buildingId BigInt   @map("building_id")
   dayOfWeek  Int      @map("day_of_week")
   mealType   MealType @map("meal_type")
   items      Json     @default("[]")

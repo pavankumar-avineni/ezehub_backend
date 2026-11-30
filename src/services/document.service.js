@@ -17,7 +17,7 @@ class DocumentService {
         tenantId,
         residentId: metadata.residentId,
         entityType: metadata.entityType || 'general',
-        entityId: metadata.entityId,
+        entityId: metadata.entityId == null ? null : String(metadata.entityId),
         name: metadata.name || file.originalname,
         type: docType,
         url: result.secure_url,
@@ -35,7 +35,7 @@ class DocumentService {
     const where = { tenantId, deletedAt: null };
     if (query.residentId) where.residentId = query.residentId;
     if (query.entityType) where.entityType = query.entityType;
-    if (query.entityId) where.entityId = query.entityId;
+    if (query.entityId) where.entityId = String(query.entityId);
 
     const [documents, total] = await Promise.all([
       prisma.document.findMany({ where, skip, take: limit, orderBy: { createdAt: 'desc' } }),

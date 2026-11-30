@@ -3,6 +3,15 @@ import { ADDON_FEATURE_CODES, FEATURE_CODES } from '../constants/features.js';
 import { EMPLOYMENT_TYPES, EMPLOYEE_STATUSES } from '../constants/platformAccess.js';
 import { VALIDATION as COMPLAINT_RULES, ATTACHMENTS as COMPLAINT_ATTACHMENTS, STATUS_CODES as COMPLAINT_STATUS_CODES } from '../config/complaints.js';
 
+/**
+ * Database ids are sequential whole numbers (1, 2, 3 ...). Numeric strings from URLs and query strings
+ * are accepted and turned into numbers, anything else is refused.
+ */
+export const idSchema = z.preprocess(
+  (v) => (typeof v === 'string' && /^\d+$/.test(v) ? Number(v) : v),
+  z.number({ invalid_type_error: 'Invalid id', required_error: 'Id is required' }).int('Invalid id').positive('Invalid id').safe('Invalid id'),
+);
+
 export const paginationSchema = z.object({
   query: z.object({
     page: z.string().optional(),
@@ -14,7 +23,7 @@ export const paginationSchema = z.object({
 });
 
 export const idParamSchema = z.object({
-  params: z.object({ id: z.string().uuid() }),
+  params: z.object({ id: idSchema }),
 });
 
 export const loginSchema = z.object({
@@ -70,7 +79,7 @@ export const residentLoginSchema = z.object({
 
 // ── Resident self-service ────────────────────────────────────────────
 export const residentPayRentSchema = z.object({
-  params: z.object({ chargeId: z.string().uuid() }),
+  params: z.object({ chargeId: idSchema }),
   body: z.object({
     transactionId: z.string().min(3, 'Transaction ID is required'),
     paymentMethod: z.string().optional(),
@@ -85,7 +94,7 @@ export const residentCreateComplaintSchema = z.object({
     description: z.string().min(3).max(2000),
     category: z.string().optional(),
     priority: z.enum(['LOW', 'MEDIUM', 'HIGH', 'URGENT']).optional(),
-    buildingId: z.string().uuid().optional(),
+    buildingId: idSchema.optional(),
   }),
 });
 
@@ -112,7 +121,7 @@ export const createTenantSchema = z.object({
     // Add-on feature codes to switch on for this tenant. Leave out to use the platform default set.
     features: z.array(z.enum(ADDON_FEATURE_CODES)).optional(),
     // Employee who will maintain the tenant. Defaults to the employee creating it.
-    accountManagerId: z.string().uuid().optional(),
+    accountManagerId: idSchema.optional(),
     adminFirstName: z.string().min(1),
     adminLastName: z.string().min(1),
     adminEmail: z.string().email(),
@@ -121,7 +130,7 @@ export const createTenantSchema = z.object({
 });
 
 export const updateTenantSchema = z.object({
-  params: z.object({ id: z.string().uuid() }),
+  params: z.object({ id: idSchema }),
   body: z.object({
     name: z.string().min(2).max(100).optional(),
     email: z.string().email().optional(),
@@ -140,7 +149,7 @@ export const updateTenantSchema = z.object({
 
 export const createBuildingSchema = z.object({
   body: z.object({
-    buildingTypeId: z.string().min(1, 'Please select a building type'),
+    buildingTypeId: idSchema,
     name: z.string().min(2).max(100),
     code: z.string().min(2).max(20).transform(val => val.toUpperCase()),
     address: z.string().min(5),
@@ -154,7 +163,7 @@ export const createBuildingSchema = z.object({
 
 export const createFloorSchema = z.object({
   body: z.object({
-    buildingId: z.string().uuid(),
+    buildingId: idSchema,
     name: z.string().min(1),
     number: z.number().int().min(0),
   }),
@@ -162,7 +171,7 @@ export const createFloorSchema = z.object({
 
 export const createRoomSchema = z.object({
   body: z.object({
-    floorId: z.string().uuid(),
+    floorId: idSchema,
     name: z.string().min(1),
     number: z.string().min(1).transform(val => val.toUpperCase()),
     type: z.string().optional(),
@@ -174,7 +183,7 @@ export const createRoomSchema = z.object({
 
 export const createBedSchema = z.object({
   body: z.object({
-    roomId: z.string().uuid(),
+    roomId: idSchema,
     label: z.string().min(1).transform(val => val.toUpperCase()),
     rentAmount: z.number().min(0).default(0),
   }),
@@ -182,7 +191,7 @@ export const createBedSchema = z.object({
 
 export const createResidentSchema = z.object({
   body: z.object({
-    bedId: z.string().uuid().optional(),
+    bedId: idSchema.optional(),
     firstName: z.string().min(1),
     lastName: z.string().min(1),
     email: z.string().email().optional(),
@@ -211,8 +220,8 @@ export const createResidentSchema = z.object({
 export const createStaffSchema = z.object({
   body: z
     .object({
-      buildingId: z.string().uuid().optional(),
-      roleId: z.string().uuid(),
+      buildingId: idSchema.optional(),
+      roleId: idSchema,
       firstName: z.string().min(1),
       lastName: z.string().min(1),
       email: z.string().email(),
@@ -245,8 +254,8 @@ const uniqueCodeField = z.string().trim().min(1).max(60).transform((v) => v.toUp
 const csvBool = z.enum(['true', 'false']).transform((v) => v === 'true');
 
 const inventoryItemFields = {
-  buildingId: z.string().uuid(),
-  roomId: z.string().uuid().nullable().optional(),
+  buildingId: idSchema,
+  roomId: idSchema.nullable().optional(),
   name: trimmed(),
   category: trimmed(100),
   uniqueCode: uniqueCodeField.optional(),
@@ -282,7 +291,7 @@ export const bulkCreateInventorySchema = z.object({
 });
 
 export const updateInventorySchema = z.object({
-  params: z.object({ id: z.string().uuid() }),
+  params: z.object({ id: idSchema }),
   body: z.object({
     ...inventoryItemFields,
     condition: inventoryCondition.optional(),
@@ -291,10 +300,10 @@ export const updateInventorySchema = z.object({
 });
 
 export const transferInventorySchema = z.object({
-  params: z.object({ id: z.string().uuid() }),
+  params: z.object({ id: idSchema }),
   body: z.object({
-    toBuildingId: z.string().uuid().optional(),
-    toRoomId: z.string().uuid().nullable().optional(),
+    toBuildingId: idSchema.optional(),
+    toRoomId: idSchema.nullable().optional(),
     reason: z.string().max(500).optional(),
   }).refine((b) => b.toBuildingId !== undefined || b.toRoomId !== undefined, {
     message: 'Provide toBuildingId and/or toRoomId',
@@ -303,9 +312,9 @@ export const transferInventorySchema = z.object({
 
 export const bulkTransferInventorySchema = z.object({
   body: z.object({
-    itemIds: z.array(z.string().uuid()).min(1).max(200),
-    toBuildingId: z.string().uuid().optional(),
-    toRoomId: z.string().uuid().nullable().optional(),
+    itemIds: z.array(idSchema).min(1).max(200),
+    toBuildingId: idSchema.optional(),
+    toRoomId: idSchema.nullable().optional(),
     reason: z.string().max(500).optional(),
   }).refine((b) => b.toBuildingId !== undefined || b.toRoomId !== undefined, {
     message: 'Provide toBuildingId and/or toRoomId',
@@ -313,7 +322,7 @@ export const bulkTransferInventorySchema = z.object({
 });
 
 export const setInventoryStatusSchema = z.object({
-  params: z.object({ id: z.string().uuid() }),
+  params: z.object({ id: idSchema }),
   body: z.object({
     status: z.enum(['IN_USE', 'IN_STORAGE', 'LOST']),
     reason: z.string().max(500).optional(),
@@ -321,15 +330,15 @@ export const setInventoryStatusSchema = z.object({
 });
 
 export const assignInventorySchema = z.object({
-  params: z.object({ id: z.string().uuid() }),
+  params: z.object({ id: idSchema }),
   body: z.object({
-    residentId: z.string().uuid(),
+    residentId: idSchema,
     notes: z.string().max(500).optional(),
   }),
 });
 
 export const unassignInventorySchema = z.object({
-  params: z.object({ id: z.string().uuid() }),
+  params: z.object({ id: idSchema }),
   body: z.object({
     condition: inventoryCondition.optional(),
     notes: z.string().max(500).optional(),
@@ -337,7 +346,7 @@ export const unassignInventorySchema = z.object({
 });
 
 export const disposeInventorySchema = z.object({
-  params: z.object({ id: z.string().uuid() }),
+  params: z.object({ id: idSchema }),
   body: z.object({
     reason: z.string().trim().min(3).max(500),
     disposalValue: z.number().min(0).optional(),
@@ -351,12 +360,12 @@ export const listInventorySchema = z.object({
     search: z.string().optional(),
     sortBy: z.string().optional(),
     sortOrder: z.enum(['asc', 'desc']).optional(),
-    buildingId: z.string().uuid().optional(),
-    roomId: z.string().uuid().optional(),
+    buildingId: idSchema.optional(),
+    roomId: idSchema.optional(),
     category: z.string().optional(),
     condition: inventoryCondition.optional(),
     status: inventoryStatus.optional(),
-    assignedResidentId: z.string().uuid().optional(),
+    assignedResidentId: idSchema.optional(),
     unassigned: csvBool.optional(),
     inStorage: csvBool.optional(),
     warrantyExpiringInDays: z.coerce.number().int().min(1).max(3650).optional(),
@@ -370,7 +379,7 @@ export const listInventorySchema = z.object({
 });
 
 export const inventoryHistoryQuerySchema = z.object({
-  params: z.object({ id: z.string().uuid() }),
+  params: z.object({ id: idSchema }),
   query: z.object({
     page: z.string().optional(),
     limit: z.string().optional(),
@@ -378,12 +387,12 @@ export const inventoryHistoryQuerySchema = z.object({
 });
 
 export const inventorySummarySchema = z.object({
-  query: z.object({ buildingId: z.string().uuid().optional() }),
+  query: z.object({ buildingId: idSchema.optional() }),
 });
 
 export const inventoryAlertsSchema = z.object({
   query: z.object({
-    buildingId: z.string().uuid().optional(),
+    buildingId: idSchema.optional(),
     days: z.coerce.number().int().min(1).max(365).default(30),
   }),
 });
@@ -393,7 +402,7 @@ export const inventoryCodeParamSchema = z.object({
 });
 
 export const inventoryQrQuerySchema = z.object({
-  params: z.object({ id: z.string().uuid() }),
+  params: z.object({ id: idSchema }),
   query: z.object({
     format: z.enum(['png', 'json']).default('png'),
     size: z.coerce.number().int().min(100).max(1000).default(300),
@@ -401,18 +410,18 @@ export const inventoryQrQuerySchema = z.object({
 });
 
 export const inventoryAttachmentParamsSchema = z.object({
-  params: z.object({ id: z.string().uuid(), attachmentId: z.string().uuid() }),
+  params: z.object({ id: idSchema, attachmentId: idSchema }),
 });
 
 export const inventoryAttachmentUploadSchema = z.object({
-  params: z.object({ id: z.string().uuid() }),
+  params: z.object({ id: idSchema }),
   body: z.object({
     kind: z.enum(['IMAGE', 'INVOICE', 'WARRANTY', 'OTHER']).default('IMAGE'),
   }).default({}),
 });
 
 export const createInventoryServiceLogSchema = z.object({
-  params: z.object({ id: z.string().uuid() }),
+  params: z.object({ id: idSchema }),
   body: z.object({
     type: z.enum(['REPAIR', 'SERVICE', 'INSPECTION']).default('REPAIR'),
     description: z.string().trim().min(3).max(1000),
@@ -423,7 +432,7 @@ export const createInventoryServiceLogSchema = z.object({
 });
 
 export const completeInventoryServiceLogSchema = z.object({
-  params: z.object({ logId: z.string().uuid() }),
+  params: z.object({ logId: idSchema }),
   body: z.object({
     resolution: z.string().max(1000).optional(),
     cost: z.number().min(0).optional(),
@@ -435,7 +444,7 @@ export const completeInventoryServiceLogSchema = z.object({
 });
 
 export const inventoryServiceLogIdSchema = z.object({
-  params: z.object({ logId: z.string().uuid() }),
+  params: z.object({ logId: idSchema }),
 });
 
 export const listInventoryServiceLogsSchema = z.object({
@@ -444,13 +453,13 @@ export const listInventoryServiceLogsSchema = z.object({
     limit: z.string().optional(),
     status: z.enum(['OPEN', 'COMPLETED', 'CANCELLED']).optional(),
     type: z.enum(['REPAIR', 'SERVICE', 'INSPECTION']).optional(),
-    buildingId: z.string().uuid().optional(),
-    inventoryItemId: z.string().uuid().optional(),
+    buildingId: idSchema.optional(),
+    inventoryItemId: idSchema.optional(),
   }),
 });
 
 export const listItemInventoryServiceLogsSchema = z.object({
-  params: z.object({ id: z.string().uuid() }),
+  params: z.object({ id: idSchema }),
   query: z.object({
     page: z.string().optional(),
     limit: z.string().optional(),
@@ -461,8 +470,8 @@ export const listItemInventoryServiceLogsSchema = z.object({
 
 export const createInventoryAuditSchema = z.object({
   body: z.object({
-    buildingId: z.string().uuid(),
-    roomId: z.string().uuid().optional(),
+    buildingId: idSchema,
+    roomId: idSchema.optional(),
     title: z.string().trim().min(1).max(150).optional(),
     notes: z.string().max(1000).optional(),
   }),
@@ -473,29 +482,29 @@ export const listInventoryAuditsSchema = z.object({
     page: z.string().optional(),
     limit: z.string().optional(),
     status: z.enum(['IN_PROGRESS', 'COMPLETED', 'CANCELLED']).optional(),
-    buildingId: z.string().uuid().optional(),
+    buildingId: idSchema.optional(),
   }),
 });
 
 export const inventoryAuditDetailSchema = z.object({
-  params: z.object({ id: z.string().uuid() }),
+  params: z.object({ id: idSchema }),
   query: z.object({
     result: z.enum(['PENDING', 'FOUND', 'MISSING', 'UNEXPECTED']).optional(),
   }),
 });
 
 export const scanInventoryAuditSchema = z.object({
-  params: z.object({ id: z.string().uuid() }),
+  params: z.object({ id: idSchema }),
   body: z.object({
     // Accepts a raw unique code or the QR payload (EZEHUB:INV:<code>)
     code: z.string().trim().min(1).max(100),
-    foundRoomId: z.string().uuid().optional(),
+    foundRoomId: idSchema.optional(),
     notes: z.string().max(500).optional(),
   }),
 });
 
 export const completeInventoryAuditSchema = z.object({
-  params: z.object({ id: z.string().uuid() }),
+  params: z.object({ id: idSchema }),
   body: z.object({
     markMissingAsLost: z.boolean().default(false),
     notes: z.string().max(1000).optional(),
@@ -506,8 +515,8 @@ export const inventoryExportSchema = listInventorySchema;
 
 export const createPaymentSchema = z.object({
   body: z.object({
-    residentId: z.string().uuid(),
-    rentChargeId: z.string().uuid().optional(),
+    residentId: idSchema,
+    rentChargeId: idSchema.optional(),
     amount: z.number().positive(),
     method: z.enum(['CASH', 'UPI', 'BANK_TRANSFER', 'CARD', 'CHEQUE', 'ONLINE']),
     transactionId: z.string().optional(),
@@ -517,9 +526,9 @@ export const createPaymentSchema = z.object({
 
 export const createComplaintSchema = z.object({
   body: z.object({
-    buildingId: z.string().uuid(),
-    roomId: z.string().uuid().optional(),
-    residentId: z.string().uuid(),
+    buildingId: idSchema,
+    roomId: idSchema.optional(),
+    residentId: idSchema,
     title: z.string().min(3),
     description: z.string().min(10),
     category: z.string().min(1),
@@ -529,14 +538,14 @@ export const createComplaintSchema = z.object({
 
 export const createVisitorSchema = z.object({
   body: z.object({
-    buildingId: z.string().uuid(),
+    buildingId: idSchema,
     name: z.string().min(2),
     phone: z.string().min(10),
     email: z.string().email().optional(),
     purpose: z.string().min(3),
     hostName: z.string().optional(),
     hostPhone: z.string().optional(),
-    residentId: z.string().uuid().optional(),
+    residentId: idSchema.optional(),
     idProofType: z.string().optional(),
     idProofNumber: z.string().optional(),
     vehicleNumber: z.string().optional(),
@@ -545,7 +554,7 @@ export const createVisitorSchema = z.object({
 
 export const createFinanceRecordSchema = z.object({
   body: z.object({
-    buildingId: z.string().uuid().optional(),
+    buildingId: idSchema.optional(),
     category: z.string().min(1),
     amount: z.number().positive(),
     description: z.string().optional(),
@@ -556,20 +565,20 @@ export const createFinanceRecordSchema = z.object({
 
 export const createMaintenanceSchema = z.object({
   body: z.object({
-    buildingId: z.string().uuid(),
-    roomId: z.string().uuid().optional(),
+    buildingId: idSchema,
+    roomId: idSchema.optional(),
     title: z.string().min(3),
     description: z.string().min(10),
     category: z.string().min(1),
     priority: z.enum(['LOW', 'MEDIUM', 'HIGH', 'URGENT']).default('MEDIUM'),
     scheduledDate: z.string().datetime().optional(),
-    assignedStaffId: z.string().uuid().optional(),
+    assignedStaffId: idSchema.optional(),
   }),
 });
 
 export const createNotificationSchema = z.object({
   body: z.object({
-    userId: z.string().uuid(),
+    userId: idSchema,
     userType: z.string(),
     title: z.string().min(1),
     message: z.string().min(1),
@@ -584,12 +593,12 @@ export const createRoleSchema = z.object({
   body: z.object({
     name: z.string().trim().min(2).max(100),
     description: z.string().trim().max(300).optional(),
-    permissionIds: z.array(z.string().uuid()).max(200).optional(),
+    permissionIds: z.array(idSchema).max(200).optional(),
   }),
 });
 
 export const updateRoleSchema = z.object({
-  params: z.object({ id: z.string().uuid() }),
+  params: z.object({ id: idSchema }),
   body: z.object({
     name: z.string().trim().min(2).max(100).optional(),
     description: z.string().trim().max(300).optional(),
@@ -597,16 +606,15 @@ export const updateRoleSchema = z.object({
 });
 
 export const updateRolePermissionsSchema = z.object({
-  params: z.object({ id: z.string().uuid() }),
+  params: z.object({ id: idSchema }),
   body: z.object({
     // The complete permission list for the role. Send [] to remove every permission.
-    permissionIds: z.array(z.string().uuid()).max(200),
+    permissionIds: z.array(idSchema).max(200),
   }),
 });
 
 // ─── Platform team: employees, roles, assignments, activity ─────
 const phone10 = z.string().regex(/^\d{10}$/, 'Phone must be 10 digits');
-const uuid = z.string().uuid();
 const strongPassword = z.string().min(8).max(100).regex(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/, 'Password must contain an uppercase letter, a lowercase letter and a number');
 
 const employeeFields = {
@@ -617,7 +625,7 @@ const employeeFields = {
   personalPhone: phone10.nullable().optional(),
   department: z.string().trim().max(100).nullable().optional(),
   designation: z.string().trim().max(100).nullable().optional(),
-  reportsToId: uuid.nullable().optional(),
+  reportsToId: idSchema.nullable().optional(),
   joiningDate: dateString.nullable().optional(),
   employmentType: z.enum(EMPLOYMENT_TYPES).optional(),
   address: z.string().trim().max(300).nullable().optional(),
@@ -639,14 +647,14 @@ export const createEmployeeSchema = z.object({
   body: z.object({
     ...employeeFields,
     email: z.string().trim().email().max(150),
-    roleId: uuid,
+    roleId: idSchema,
     // Optional. When left out a strong temporary password is generated and returned once.
     password: strongPassword.optional(),
   }),
 });
 
 export const updateEmployeeSchema = z.object({
-  params: z.object({ id: uuid }),
+  params: z.object({ id: idSchema }),
   body: z.object(employeeFields).partial().refine((b) => Object.keys(b).length > 0, { message: 'No fields to update' }),
 });
 
@@ -659,35 +667,35 @@ export const listEmployeesSchema = z.object({
     sortOrder: z.enum(['asc', 'desc']).optional(),
     status: z.enum(EMPLOYEE_STATUSES).optional(),
     isActive: z.enum(['true', 'false']).transform((v) => v === 'true').optional(),
-    roleId: uuid.optional(),
+    roleId: idSchema.optional(),
     department: z.string().optional(),
-    reportsToId: uuid.optional(),
+    reportsToId: idSchema.optional(),
   }),
 });
 
 export const setEmployeeRoleSchema = z.object({
-  params: z.object({ id: uuid }),
-  body: z.object({ roleId: uuid }),
+  params: z.object({ id: idSchema }),
+  body: z.object({ roleId: idSchema }),
 });
 
 export const setEmployeeStatusSchema = z.object({
-  params: z.object({ id: uuid }),
+  params: z.object({ id: idSchema }),
   body: z.object({
     status: z.enum(EMPLOYEE_STATUSES),
     reason: z.string().trim().max(300).optional(),
     exitDate: dateString.optional(),
     // When an employee leaves, the tenants they maintain must go to someone.
-    reassignTenantsTo: uuid.optional(),
+    reassignTenantsTo: idSchema.optional(),
   }),
 });
 
 export const resetEmployeePasswordSchema = z.object({
-  params: z.object({ id: uuid }),
+  params: z.object({ id: idSchema }),
   body: z.object({ password: strongPassword.optional() }).default({}),
 });
 
 export const employeeTenantsQuerySchema = z.object({
-  params: z.object({ id: uuid }),
+  params: z.object({ id: idSchema }),
   query: z.object({
     page: z.string().optional(),
     limit: z.string().optional(),
@@ -699,8 +707,8 @@ export const activityQuerySchema = z.object({
   query: z.object({
     page: z.string().optional(),
     limit: z.string().optional(),
-    actorId: uuid.optional(),
-    tenantId: uuid.optional(),
+    actorId: idSchema.optional(),
+    tenantId: idSchema.optional(),
     entity: z.string().max(50).optional(),
     entityId: z.string().max(100).optional(),
     event: z.string().max(80).optional(),
@@ -711,7 +719,7 @@ export const activityQuerySchema = z.object({
 });
 
 export const employeeActivityQuerySchema = z.object({
-  params: z.object({ id: uuid }),
+  params: z.object({ id: idSchema }),
   query: activityQuerySchema.shape.query,
 });
 
@@ -719,7 +727,7 @@ export const loginHistoryQuerySchema = z.object({
   query: z.object({
     page: z.string().optional(),
     limit: z.string().optional(),
-    userId: uuid.optional(),
+    userId: idSchema.optional(),
     success: z.enum(['true', 'false']).transform((v) => v === 'true').optional(),
     from: dateString.optional(),
     to: dateString.optional(),
@@ -727,7 +735,7 @@ export const loginHistoryQuerySchema = z.object({
 });
 
 export const employeeLoginHistoryQuerySchema = z.object({
-  params: z.object({ id: uuid }),
+  params: z.object({ id: idSchema }),
   query: loginHistoryQuerySchema.shape.query.omit({ userId: true }),
 });
 
@@ -739,25 +747,25 @@ export const listPlatformTenantsSchema = z.object({
     sortBy: z.string().optional(),
     sortOrder: z.enum(['asc', 'desc']).optional(),
     status: z.string().optional(),
-    accountManagerId: uuid.optional(),
-    createdById: uuid.optional(),
+    accountManagerId: idSchema.optional(),
+    createdById: idSchema.optional(),
     unassigned: z.enum(['true', 'false']).transform((v) => v === 'true').optional(),
   }),
 });
 
 export const assignAccountManagerSchema = z.object({
-  params: z.object({ id: uuid }),
+  params: z.object({ id: idSchema }),
   body: z.object({
     // null = leave the tenant without an account manager
-    accountManagerId: uuid.nullable(),
+    accountManagerId: idSchema.nullable(),
     reason: z.string().trim().max(300).optional(),
   }),
 });
 
 export const bulkAssignTenantsSchema = z.object({
   body: z.object({
-    tenantIds: z.array(uuid).min(1).max(200),
-    accountManagerId: uuid.nullable(),
+    tenantIds: z.array(idSchema).min(1).max(200),
+    accountManagerId: idSchema.nullable(),
     reason: z.string().trim().max(300).optional(),
   }),
 });
@@ -766,12 +774,12 @@ export const createPlatformRoleSchema = z.object({
   body: z.object({
     name: z.string().trim().min(2).max(100),
     description: z.string().trim().max(300).optional(),
-    permissionIds: z.array(uuid).max(100).optional(),
+    permissionIds: z.array(idSchema).max(100).optional(),
   }),
 });
 
 export const updatePlatformRoleSchema = z.object({
-  params: z.object({ id: uuid }),
+  params: z.object({ id: idSchema }),
   body: z.object({
     name: z.string().trim().min(2).max(100).optional(),
     description: z.string().trim().max(300).optional(),
@@ -779,8 +787,8 @@ export const updatePlatformRoleSchema = z.object({
 });
 
 export const setPlatformRolePermissionsSchema = z.object({
-  params: z.object({ id: uuid }),
-  body: z.object({ permissionIds: z.array(uuid).max(100) }),
+  params: z.object({ id: idSchema }),
+  body: z.object({ permissionIds: z.array(idSchema).max(100) }),
 });
 
 export const teamReportQuerySchema = z.object({
@@ -812,11 +820,11 @@ export const updateBillingSettingsSchema = z.object({
 });
 
 export const tenantIdParamSchema = z.object({
-  params: z.object({ tenantId: z.string().uuid() }),
+  params: z.object({ tenantId: idSchema }),
 });
 
 export const setTenantRateSchema = z.object({
-  params: z.object({ tenantId: z.string().uuid() }),
+  params: z.object({ tenantId: idSchema }),
   body: z.object({
     ratePerBed: rateField.optional(),
     // true = stop using a custom rate and follow the platform default again
@@ -853,7 +861,7 @@ export const updateCatalogFeatureSchema = z.object({
 });
 
 export const setTenantFeaturesSchema = z.object({
-  params: z.object({ tenantId: z.string().uuid() }),
+  params: z.object({ tenantId: idSchema }),
   body: z.object({
     // The complete list of add-ons the tenant should have. Core features are always on.
     features: z.array(z.enum(ADDON_FEATURE_CODES)),
@@ -862,12 +870,12 @@ export const setTenantFeaturesSchema = z.object({
 });
 
 export const tenantFeatureActionSchema = z.object({
-  params: z.object({ tenantId: z.string().uuid(), code: z.enum(ADDON_FEATURE_CODES) }),
+  params: z.object({ tenantId: idSchema, code: z.enum(ADDON_FEATURE_CODES) }),
   body: z.object({ reason: z.string().trim().max(300).optional() }).default({}),
 });
 
 export const setTenantFeaturePriceSchema = z.object({
-  params: z.object({ tenantId: z.string().uuid(), code: z.enum(ADDON_FEATURE_CODES) }),
+  params: z.object({ tenantId: idSchema, code: z.enum(ADDON_FEATURE_CODES) }),
   body: z.object({
     price: featurePrice.optional(),
     // true = go back to the catalog price
@@ -882,14 +890,14 @@ export const featureHistoryQuerySchema = z.object({
   query: z.object({
     page: z.string().optional(),
     limit: z.string().optional(),
-    tenantId: z.string().uuid().optional(),
+    tenantId: idSchema.optional(),
     featureCode: featureCodeParam.optional(),
     scope: z.enum(['catalog']).optional(),
   }),
 });
 
 export const setTenantTrialSchema = z.object({
-  params: z.object({ tenantId: z.string().uuid() }),
+  params: z.object({ tenantId: idSchema }),
   body: z.object({
     trialEndsAt: z.string().refine((v) => !Number.isNaN(Date.parse(v)), 'Invalid date').optional(),
     extendDays: z.number().int().min(1).max(365).optional(),
@@ -905,20 +913,20 @@ export const createTenantUserSchema = z.object({
     firstName: z.string().min(1),
     lastName: z.string().min(1),
     phone: z.string().optional(),
-    roleId: z.string().uuid(),
+    roleId: idSchema,
   }),
 });
 
 export const transferResidentSchema = z.object({
-  params: z.object({ id: z.string().uuid() }),
+  params: z.object({ id: idSchema }),
   body: z.object({
-    toBedId: z.string().uuid(),
+    toBedId: idSchema,
     reason: z.string().optional(),
   }),
 });
 
 export const checkoutResidentSchema = z.object({
-  params: z.object({ id: z.string().uuid() }),
+  params: z.object({ id: idSchema }),
   body: z.object({
     checkOutDate: z.string().datetime().optional(),
     notes: z.string().optional(),
@@ -926,12 +934,12 @@ export const checkoutResidentSchema = z.object({
 });
 
 export const assignComplaintSchema = z.object({
-  params: z.object({ id: z.string().uuid() }),
-  body: z.object({ assignedStaffId: z.string().uuid() }),
+  params: z.object({ id: idSchema }),
+  body: z.object({ assignedStaffId: idSchema }),
 });
 
 export const updateComplaintStatusSchema = z.object({
-  params: z.object({ id: z.string().uuid() }),
+  params: z.object({ id: idSchema }),
   body: z.object({
     status: z.enum(['OPEN', 'ASSIGNED', 'IN_PROGRESS', 'RESOLVED', 'CLOSED', 'REJECTED']),
     resolution: z.string().optional(),
@@ -939,13 +947,13 @@ export const updateComplaintStatusSchema = z.object({
 });
 
 export const verifyVisitorOtpSchema = z.object({
-  params: z.object({ id: z.string().uuid() }),
+  params: z.object({ id: idSchema }),
   body: z.object({ otp: z.string().length(6) }),
 });
 
 export const attendanceSchema = z.object({
   body: z.object({
-    staffId: z.string().uuid(),
+    staffId: idSchema,
     date: z.string(),
     checkIn: z.string().datetime().optional(),
     checkOut: z.string().datetime().optional(),
@@ -966,7 +974,7 @@ export const generateRentSchema = z.object({
   body: z.object({
     month: z.number().int().min(1).max(12),
     year: z.number().int().min(2020),
-    buildingId: z.string().uuid().optional(),
+    buildingId: idSchema.optional(),
   }),
 });
 
@@ -1000,7 +1008,7 @@ export const updateMyProfileSchema = z.object({
 
 // ─── Complaints desk (resident app and staff) ────────────────────
 // Limits come from src/config/complaints.js, so GET /complaints/config always matches what is enforced.
-const complaintId = z.object({ id: z.string().uuid() });
+const complaintId = z.object({ id: idSchema });
 const complaintTitle = z.string().trim()
   .min(COMPLAINT_RULES.title.minLength, `Title must be at least ${COMPLAINT_RULES.title.minLength} characters`)
   .max(COMPLAINT_RULES.title.maxLength, `Title can be at most ${COMPLAINT_RULES.title.maxLength} characters`);
@@ -1019,9 +1027,9 @@ export const listComplaintsSchema = z.object({
     search: z.string().trim().max(COMPLAINT_RULES.search.maxLength).optional(),
     sortBy: z.enum(['createdAt', 'updatedAt', 'priority']).optional(),
     sortOrder: z.enum(['asc', 'desc']).optional(),
-    buildingId: z.string().uuid().optional(),
-    assignedStaffId: z.string().uuid().optional(),
-    residentId: z.string().uuid().optional(),
+    buildingId: idSchema.optional(),
+    assignedStaffId: idSchema.optional(),
+    residentId: idSchema.optional(),
   }),
 });
 

@@ -1,3 +1,4 @@
+import { bindIdParams } from '../utils/ids.js';
 import { Router } from 'express';
 import { authenticate } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
@@ -15,7 +16,7 @@ import {
 } from '../validators/index.js';
 import * as authController from '../controllers/auth.controller.js';
 
-const router = Router();
+const router = bindIdParams(Router());
 
 // Unified login — auto-detects platform vs tenant account (web portal).
 router.post('/login', authLimiter, validate(loginSchema), authController.login);

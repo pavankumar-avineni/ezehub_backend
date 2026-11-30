@@ -1,3 +1,4 @@
+import { bindIdParams } from '../utils/ids.js';
 import { Router } from 'express';
 import { authenticate } from '../middleware/auth.js';
 import { authorize, requirePlatform } from '../middleware/authorize.js';
@@ -10,7 +11,7 @@ import {
 } from '../validators/index.js';
 import * as tenantController from '../controllers/tenant.controller.js';
 
-const router = Router();
+const router = bindIdParams(Router());
 
 router.use(authenticate, requirePlatform);
 

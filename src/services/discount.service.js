@@ -74,8 +74,8 @@ class DiscountService {
     // Filter by scope
     return discounts.filter((d) => {
       if (d.scope === 'ALL_RESIDENTS') return true;
-      if (d.scope === 'SPECIFIC_RESIDENTS') return d.residentIds.includes(residentId);
-      if (d.scope === 'SPECIFIC_BUILDINGS' && resident?.bed?.buildingId) return d.buildingIds.includes(resident.bed.buildingId);
+      if (d.scope === 'SPECIFIC_RESIDENTS') return d.residentIds.map(Number).includes(Number(residentId));
+      if (d.scope === 'SPECIFIC_BUILDINGS' && resident?.bed?.buildingId) return d.buildingIds.map(Number).includes(Number(resident.bed.buildingId));
       return false;
     });
   }

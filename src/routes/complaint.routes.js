@@ -1,3 +1,4 @@
+import { bindIdParams } from '../utils/ids.js';
 import { Router } from 'express';
 import { authenticate } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
@@ -24,7 +25,7 @@ import {
  * What a caller sees and may do is decided by the actor built from `req.user`:
  * a resident only ever reaches their own complaints, staff reach every complaint of their tenant.
  */
-const core = Router();
+const core = bindIdParams(Router());
 
 const wrap = (fn) => async (req, res, next) => {
   try { await fn(req, res); } catch (error) { next(error); }
@@ -161,7 +162,7 @@ const requireResidentApp = requireFeature('RESIDENT_APP');
 const requireComplaints = requireFeature('COMPLAINTS');
 
 /** Mounted at /complaints: authenticates, rejects platform users, checks features, then runs the core router. */
-const shared = Router();
+const shared = bindIdParams(Router());
 shared.use(authenticate);
 shared.use((req, _res, next) => (
   ['RESIDENT', 'TENANT'].includes(req.user?.scope) ? next() : next(new ForbiddenError('Tenant or resident access only'))

@@ -1,3 +1,4 @@
+import { bindIdParams } from '../utils/ids.js';
 import { Router } from 'express';
 import { authenticate } from '../middleware/auth.js';
 import { authorize, requireTenant } from '../middleware/authorize.js';
@@ -34,7 +35,7 @@ const requireActiveSubscription = (req, res, next) => {
 };
 import * as ctrl from '../controllers/tenant-modules.controller.js';
 
-const router = Router();
+const router = bindIdParams(Router());
 
 router.use(authenticate, requireTenant, tenantIsolation, requireActiveSubscription);
 

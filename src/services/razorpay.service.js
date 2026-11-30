@@ -92,7 +92,7 @@ class RazorpayService {
     const order = await rzp.orders.create({
       amount: Math.round(remaining * 100), // paise
       currency: 'INR',
-      receipt: `RENT-${charge.month}-${charge.year}-${chargeId.slice(0, 8)}`,
+      receipt: `RENT-${charge.month}-${charge.year}-${String(chargeId).padStart(8, '0')}`,
       notes: { tenantId, residentId, chargeId, type: 'RENT' },
     });
 

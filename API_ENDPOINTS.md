@@ -142,7 +142,7 @@ Sign-in: `POST /auth/login` returns `user.mustChangePassword`. While it is true 
 | GET | `/tenant/reports/rent-collection` | reports:read | Rent collection report |
 
 ### Query Parameters (Reports)
-- `?buildingId=<uuid>` — Filter by building
+- `?buildingId=<id>` — Filter by building
 - `?month=7&year=2026` — Rent collection period
 
 ---
@@ -161,7 +161,7 @@ Sign-in: `POST /auth/login` returns `user.mustChangePassword`. While it is true 
 ### POST /tenant/buildings
 ```json
 {
-  "buildingTypeId": "<uuid>",
+  "buildingTypeId": 1,
   "name": "Block A",
   "code": "BLK-A",
   "address": "123 Main Street, Bangalore",
@@ -177,7 +177,7 @@ Sign-in: `POST /auth/login` returns `user.mustChangePassword`. While it is true 
 
 | Method | Endpoint | Permission | Description |
 |--------|----------|------------|-------------|
-| GET | `/tenant/floors?buildingId=<uuid>` | floors:manage | List floors |
+| GET | `/tenant/floors?buildingId=<id>` | floors:manage | List floors |
 | POST | `/tenant/floors` | floors:manage | Create floor |
 | GET | `/tenant/floors/:id` | floors:manage | Get floor with rooms |
 | PUT | `/tenant/floors/:id` | floors:manage | Update floor |
@@ -223,7 +223,7 @@ Sign-in: `POST /auth/login` returns `user.mustChangePassword`. While it is true 
 
 ### POST /tenant/residents/:id/transfer
 ```json
-{ "toBedId": "<uuid>", "reason": "Room upgrade requested" }
+{ "toBedId": 1, "reason": "Room upgrade requested" }
 ```
 
 ---
@@ -303,14 +303,14 @@ Existing roles keep working through `inventory:manage`. New permissions are crea
 
 ### POST /tenant/rent/generate
 ```json
-{ "month": 7, "year": 2026, "buildingId": "<uuid>" }
+{ "month": 7, "year": 2026, "buildingId": 1 }
 ```
 
 ### POST /tenant/payments
 ```json
 {
-  "residentId": "<uuid>",
-  "rentChargeId": "<uuid>",
+  "residentId": 1,
+  "rentChargeId": 1,
   "amount": 8000,
   "method": "UPI",
   "transactionId": "TXN123456"
@@ -608,7 +608,7 @@ Statuses: `OPEN, ASSIGNED, IN_PROGRESS, REOPENED, RESOLVED, CLOSED, REJECTED, CA
 | `sortBy` | string | Sort field |
 | `sortOrder` | asc/desc | Sort direction |
 | `status` | string | Filter by status |
-| `buildingId` | uuid | Filter by building |
+| `buildingId` | integer | Filter by building |
 
 ---
 

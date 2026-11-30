@@ -1,3 +1,4 @@
+import { bindIdParams } from '../utils/ids.js';
 import { Router } from 'express';
 import { authenticate } from '../middleware/auth.js';
 import { uploadSingle } from '../middleware/upload.js';
@@ -12,7 +13,7 @@ import {
   residentCreateVisitorSchema,
 } from '../validators/index.js';
 
-const router = Router();
+const router = bindIdParams(Router());
 
 // All routes require resident authentication
 router.use(authenticate);

@@ -83,7 +83,7 @@ class ComplaintAttachmentService {
 
     const now = new Date();
     const expiresAt = new Date(now.getTime() + ATTACHMENTS.uploadUrlTtlSeconds * 1000);
-    const fileKey = `ezehub/${complaint.tenantId}/complaints/${complaint.id}/${crypto.randomUUID()}`;
+    const fileKey = `ezehub/${complaint.tenantId}/complaints/${complaint.id}/${crypto.randomBytes(16).toString('hex')}`;
 
     const signed = {
       allowed_formats: this.allowedExtensions.join(','),

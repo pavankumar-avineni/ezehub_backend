@@ -23,7 +23,7 @@ class ActivityService {
           actorEmail: req.user?.email ?? null,
           event: entry.event,
           entity: entry.entity,
-          entityId: entry.entityId ?? null,
+          entityId: entry.entityId == null ? null : String(entry.entityId),
           tenantId: entry.tenantId ?? null,
           summary: entry.summary,
           details: entry.details ?? undefined,
@@ -47,7 +47,7 @@ class ActivityService {
     if (actorId) where.actorId = actorId;
     if (query.tenantId) where.tenantId = query.tenantId;
     if (query.entity) where.entity = query.entity;
-    if (query.entityId) where.entityId = query.entityId;
+    if (query.entityId) where.entityId = String(query.entityId);
     if (query.event) where.event = query.event;
     if (query.from || query.to) {
       where.createdAt = {

@@ -26,7 +26,7 @@ export const auditLog = (action, entity) => {
             tenantUserId: req.user?.scope === 'TENANT' ? req.user.id : null,
             action,
             entity,
-            entityId: data?.data?.id || req.params?.id || null,
+            entityId: String(data?.data?.id ?? req.params?.id ?? '') || null,
             newData: req.method !== 'DELETE' ? req.body : null,
             ipAddress: req.ip,
             userAgent: req.headers['user-agent'],
