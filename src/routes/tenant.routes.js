@@ -94,6 +94,8 @@ router.get('/residents', authorize(PERMISSIONS.RESIDENTS_READ), validate(paginat
 router.post('/residents', authorize(PERMISSIONS.RESIDENTS_CREATE), validate(createResidentSchema), ctrl.createResident);
 router.get('/residents/:id', authorize(PERMISSIONS.RESIDENTS_READ), validate(idParamSchema), ctrl.getResident);
 router.put('/residents/:id', authorize(PERMISSIONS.RESIDENTS_UPDATE), validate(idParamSchema), ctrl.updateResident);
+router.post('/residents/:id/photo', authorize(PERMISSIONS.RESIDENTS_UPDATE), validate(idParamSchema), uploadSingle('file'), ctrl.uploadResidentPhoto);
+router.delete('/residents/:id/photo', authorize(PERMISSIONS.RESIDENTS_UPDATE), validate(idParamSchema), ctrl.removeResidentPhoto);
 router.post('/residents/:id/transfer', authorize(PERMISSIONS.RESIDENTS_TRANSFER), validate(transferResidentSchema), ctrl.transferResident);
 router.post('/residents/:id/checkout', authorize(PERMISSIONS.RESIDENTS_CHECKOUT), validate(checkoutResidentSchema), ctrl.checkoutResident);
 router.delete('/residents/:id', authorize(PERMISSIONS.RESIDENTS_DELETE), validate(idParamSchema), ctrl.deleteResident);
@@ -162,7 +164,7 @@ router.put('/rent/charges/:id', authorize(PERMISSIONS.RENT_MANAGE), validate(idP
 router.get('/rent/outstanding', authorize(PERMISSIONS.RENT_MANAGE), ctrl.getOutstandingBalance);
 router.get('/payments', authorize(PERMISSIONS.PAYMENTS_MANAGE), validate(paginationSchema), ctrl.getPayments);
 router.post('/payments', authorize(PERMISSIONS.PAYMENTS_MANAGE), validate(createPaymentSchema), ctrl.recordPayment);
-router.get('/payments/pending-proofs', authorize(PERMISSIONS.PAYMENTS_MANAGE), ctrl.getPendingPaymentProofs);
+router.get('/payments/pending-proofs', authorize(PERMISSIONS.PAYMENTS_MANAGE), validate(paginationSchema), ctrl.getPendingPaymentProofs);
 router.post('/payments/:paymentId/confirm', authorize(PERMISSIONS.PAYMENTS_MANAGE), ctrl.confirmResidentPayment);
 router.post('/payments/:paymentId/reject', authorize(PERMISSIONS.PAYMENTS_MANAGE), ctrl.rejectResidentPayment);
 
@@ -205,20 +207,20 @@ router.post('/documents/upload', authorize(PERMISSIONS.DOCUMENTS_MANAGE), upload
 router.delete('/documents/:id', authorize(PERMISSIONS.DOCUMENTS_MANAGE), validate(idParamSchema), ctrl.deleteDocument);
 
 // Notifications
-router.get('/notifications', ctrl.getNotifications);
+router.get('/notifications', validate(paginationSchema), ctrl.getNotifications);
 router.post('/notifications', authorize(PERMISSIONS.NOTIFICATIONS_MANAGE), validate(createNotificationSchema), ctrl.createNotification);
 router.put('/notifications/:id/read', validate(idParamSchema), ctrl.markNotificationRead);
 router.put('/notifications/read-all', ctrl.markAllNotificationsRead);
 
 // Discounts
-router.get('/discounts', ctrl.getDiscounts);
+router.get('/discounts', validate(paginationSchema), ctrl.getDiscounts);
 router.post('/discounts', ctrl.createDiscount);
 router.get('/discounts/:id', ctrl.getDiscount);
 router.put('/discounts/:id', ctrl.updateDiscount);
 router.delete('/discounts/:id', ctrl.deleteDiscount);
 
 // Promotions
-router.get('/promotions', ctrl.getPromotions);
+router.get('/promotions', validate(paginationSchema), ctrl.getPromotions);
 router.post('/promotions', ctrl.createPromotion);
 router.get('/promotions/:id', ctrl.getPromotion);
 router.put('/promotions/:id', ctrl.updatePromotion);

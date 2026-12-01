@@ -132,6 +132,7 @@ export const bulkAssign = async (req, res, next) => {
 
 export const getAssignmentHistory = async (req, res, next) => {
   try {
-    successResponse(res, await tenantService.getAssignmentHistory(req.params.id));
+    const { items, pagination } = await tenantService.getAssignmentHistory(req.params.id, req.query);
+    paginatedResponse(res, items, pagination);
   } catch (error) { next(error); }
 };

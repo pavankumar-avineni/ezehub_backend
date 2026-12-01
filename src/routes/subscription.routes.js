@@ -10,7 +10,7 @@ import { uploadSingle } from '../middleware/upload.js';
 import { validate } from '../middleware/validate.js';
 import { PERMISSIONS } from '../constants/index.js';
 import {
-  updateBillingSettingsSchema, tenantIdParamSchema, setTenantRateSchema, setTenantTrialSchema,
+  updateBillingSettingsSchema, tenantIdParamSchema, tenantListSchema, paginationSchema, setTenantRateSchema, setTenantTrialSchema,
   updateCatalogFeatureSchema, setTenantFeaturesSchema, tenantFeatureActionSchema,
   setTenantFeaturePriceSchema, featureHistoryQuerySchema,
 } from '../validators/index.js';
@@ -68,8 +68,9 @@ router.post('/admin/invoices/:tenantId', authenticate, requirePlatform, BILLING_
   successResponse(res, invoice, 'Invoice generated', 201);
 }));
 
-router.get('/admin/invoices/:tenantId', authenticate, requirePlatform, BILLING_READ, validate(tenantIdParamSchema), tenantAccess, handle(async (req, res) => {
-  successResponse(res, await subscriptionService.getInvoices(req.params.tenantId));
+router.get('/admin/invoices/:tenantId', authenticate, requirePlatform, BILLING_READ, validate(tenantListSchema), tenantAccess, handle(async (req, res) => {
+  const { items, pagination } = await subscriptionService.getInvoices(req.params.tenantId, req.query);
+  paginatedResponse(res, items, pagination);
 }));
 
 router.post('/admin/invoices/:invoiceId/confirm', authenticate, requirePlatform, BILLING_MANAGE, requireInvoiceAccess('invoiceId'), handle(async (req, res) => {
@@ -263,8 +264,9 @@ router.post('/my/pay/:invoiceId', authenticate, requireTenant, tenantIsolation, 
 }));
 
 // Get my invoices
-router.get('/my/invoices', authenticate, requireTenant, tenantIsolation, handle(async (req, res) => {
-  successResponse(res, await subscriptionService.getInvoices(req.tenantId));
+router.get('/my/invoices', authenticate, requireTenant, tenantIsolation, validate(paginationSchema), handle(async (req, res) => {
+  const { items, pagination } = await subscriptionService.getInvoices(req.tenantId, req.query);
+  paginatedResponse(res, items, pagination);
 }));
 
 export default router;

@@ -9,8 +9,9 @@ import { validate } from '../middleware/validate.js';
 import { requireFeature } from '../middleware/feature.js';
 import { complaintCoreRouter } from './complaint.routes.js';
 
+import { findPage } from '../utils/paginate.js';
 import {
-  residentCreateVisitorSchema,
+  residentCreateVisitorSchema, paginationSchema,
 } from '../validators/index.js';
 
 const router = bindIdParams(Router());
@@ -51,15 +52,14 @@ router.get('/me', async (req, res, next) => {
 });
 
 // GET /resident/rent - Get own rent charges with payment status
-router.get('/rent', async (req, res, next) => {
+router.get('/rent', validate(paginationSchema), async (req, res, next) => {
   try {
-    const charges = await prisma.rentCharge.findMany({
+    const { items, pagination } = await findPage(prisma.rentCharge, {
       where: { residentId: req.user.userId },
-      orderBy: { createdAt: 'desc' },
-      take: 50,
+      orderBy: [{ year: 'desc' }, { month: 'desc' }],
       include: { payments: true },
-    });
-    successResponse(res, charges);
+    }, req.query);
+    paginatedResponse(res, items, pagination);
   } catch (error) { next(error); }
 });
 
@@ -153,15 +153,14 @@ router.post('/rent/:chargeId/pay', uploadSingle('proof'), async (req, res, next)
 });
 
 // GET /resident/rent/payments - Get own payment history
-router.get('/rent/payments', async (req, res, next) => {
+router.get('/rent/payments', validate(paginationSchema), async (req, res, next) => {
   try {
-    const payments = await prisma.payment.findMany({
+    const { items, pagination } = await findPage(prisma.payment, {
       where: { residentId: req.user.userId },
       orderBy: { createdAt: 'desc' },
-      take: 50,
       include: { rentCharge: { select: { month: true, year: true, totalAmount: true } } },
-    });
-    successResponse(res, payments);
+    }, req.query);
+    paginatedResponse(res, items, pagination);
   } catch (error) { next(error); }
 });
 
@@ -170,14 +169,13 @@ router.get('/rent/payments', async (req, res, next) => {
 router.use('/complaints', complaintCoreRouter);
 
 // GET /resident/visitors - Get visitors I registered
-router.get('/visitors', async (req, res, next) => {
+router.get('/visitors', validate(paginationSchema), async (req, res, next) => {
   try {
-    const visitors = await prisma.visitor.findMany({
+    const { items, pagination } = await findPage(prisma.visitor, {
       where: { residentId: req.user.userId },
       orderBy: { createdAt: 'desc' },
-      take: 30,
-    });
-    successResponse(res, visitors);
+    }, req.query);
+    paginatedResponse(res, items, pagination);
   } catch (error) { next(error); }
 });
 
@@ -207,36 +205,38 @@ router.post('/visitors', validate(residentCreateVisitorSchema), async (req, res,
 });
 
 // GET /resident/notifications - Get notifications
-router.get('/notifications', async (req, res, next) => {
+router.get('/notifications', validate(paginationSchema), async (req, res, next) => {
   try {
-    const notifications = await prisma.notification.findMany({
-      where: { userId: req.user.userId, userType: 'RESIDENT' },
-      orderBy: { createdAt: 'desc' },
-      take: 50,
-    });
-    successResponse(res, notifications);
+    const where = { userId: req.user.userId, userType: 'RESIDENT' };
+    const [{ items, pagination }, unreadCount] = await Promise.all([
+      findPage(prisma.notification, { where, orderBy: { createdAt: 'desc' } }, req.query),
+      prisma.notification.count({ where: { ...where, readAt: null } }),
+    ]);
+    paginatedResponse(res, items, pagination, 'Success', { unreadCount });
   } catch (error) { next(error); }
 });
 
 // PUT /resident/notifications/:id/read
 router.put('/notifications/:id/read', async (req, res, next) => {
   try {
-    await prisma.notification.update({
-      where: { id: req.params.id },
+    // Ids are only unique per table, so the owner and owner type must match.
+    const { count } = await prisma.notification.updateMany({
+      where: { id: req.params.id, userId: req.user.userId, userType: 'RESIDENT' },
       data: { readAt: new Date(), status: 'READ' },
     });
+    if (!count) return res.status(404).json({ success: false, message: 'Notification not found' });
     successResponse(res, null, 'Marked as read');
   } catch (error) { next(error); }
 });
 
 // GET /resident/documents - Get own documents
-router.get('/documents', async (req, res, next) => {
+router.get('/documents', validate(paginationSchema), async (req, res, next) => {
   try {
-    const documents = await prisma.document.findMany({
+    const { items, pagination } = await findPage(prisma.document, {
       where: { residentId: req.user.userId, deletedAt: null },
       orderBy: { createdAt: 'desc' },
-    });
-    successResponse(res, documents);
+    }, req.query);
+    paginatedResponse(res, items, pagination);
   } catch (error) { next(error); }
 });
 

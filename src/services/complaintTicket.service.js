@@ -630,7 +630,7 @@ class ComplaintTicketService {
       'presignAttachment',
       actor,
       async (tx, since) => (await tx.complaintAttachment.findMany({
-        where: { uploadedById: actor.id, createdAt: { gte: since } }, select: { createdAt: true }, orderBy: { createdAt: 'asc' },
+        where: { uploadedByType: actor.type, uploadedById: actor.id, createdAt: { gte: since } }, select: { createdAt: true }, orderBy: { createdAt: 'asc' },
       })).map((r) => r.createdAt),
       () => attachmentService.presign(actor, complaint, meta),
     );
@@ -644,7 +644,8 @@ class ComplaintTicketService {
       comment: row.comment,
       authorType,
       authorName: names.get(`${authorType}:${row.userId}`) ?? null,
-      isMine: row.userId === actor.id,
+      // Ids are only unique inside one table, so the author type must match too.
+      isMine: row.userId === actor.id && authorType === actor.type,
       attachments: files.map((f) => attachmentService.view(f, names)),
       createdAt: row.createdAt,
     };
@@ -683,7 +684,7 @@ class ComplaintTicketService {
       'addComment',
       actor,
       async (tx, since) => (await tx.complaintComment.findMany({
-        where: { userId: actor.id, createdAt: { gte: since } }, select: { createdAt: true }, orderBy: { createdAt: 'asc' },
+        where: { userType: actor.type, userId: actor.id, createdAt: { gte: since } }, select: { createdAt: true }, orderBy: { createdAt: 'asc' },
       })).map((r) => r.createdAt),
       async (tx) => {
         if (verified.length) {

@@ -1,6 +1,7 @@
 import prisma from '../config/database.js';
-import { NotFoundError, ConflictError } from '../utils/errors.js';
+import { NotFoundError, ConflictError, ValidationError } from '../utils/errors.js';
 import { parsePagination, parseSort, parseSearch } from '../utils/response.js';
+import { uploadToCloudinary } from '../config/cloudinary.js';
 
 class ResidentService {
   async create(tenantId, data) {
@@ -54,7 +55,7 @@ class ResidentService {
       prisma.resident.count({ where }),
     ]);
 
-    return { residents, pagination: { page, limit, total } };
+    return { residents: await this._withPhotoFallback(tenantId, residents), pagination: { page, limit, total } };
   }
 
   async findById(tenantId, id) {
@@ -70,7 +71,8 @@ class ResidentService {
       },
     });
     if (!resident) throw new NotFoundError('Resident');
-    return resident;
+    const [withPhoto] = await this._withPhotoFallback(tenantId, [resident]);
+    return withPhoto;
   }
 
   async update(tenantId, id, data) {
@@ -80,6 +82,39 @@ class ResidentService {
       data,
       include: { bed: true },
     });
+  }
+
+  /**
+   * Older check-ins stored the photo only as a document ("Profile Photo - ..."), so
+   * resident.profilePhoto was empty. Fill it from that document so the photo still shows.
+   */
+  async _withPhotoFallback(tenantId, residents) {
+    const missing = residents.filter((r) => !r.profilePhoto).map((r) => r.id);
+    if (!missing.length) return residents;
+    const docs = await prisma.document.findMany({
+      where: {
+        tenantId, residentId: { in: missing }, deletedAt: null,
+        name: { startsWith: 'Profile Photo' }, mimeType: { startsWith: 'image/' },
+      },
+      orderBy: { createdAt: 'desc' },
+      select: { residentId: true, url: true },
+    });
+    const latest = new Map();
+    docs.forEach((d) => { if (!latest.has(d.residentId)) latest.set(d.residentId, d.url); });
+    return residents.map((r) => (r.profilePhoto || !latest.has(r.id) ? r : { ...r, profilePhoto: latest.get(r.id) }));
+  }
+
+  async setPhoto(tenantId, id, file) {
+    if (!file) throw new ValidationError('Image file is required');
+    if (!file.mimetype?.startsWith('image/')) throw new ValidationError('Only image files are allowed');
+    await this.findById(tenantId, id);
+    const result = await uploadToCloudinary(file.buffer, { folder: `ezehub/${tenantId}/residents`, resourceType: 'image' });
+    return prisma.resident.update({ where: { id }, data: { profilePhoto: result.secure_url }, select: { id: true, profilePhoto: true } });
+  }
+
+  async removePhoto(tenantId, id) {
+    await this.findById(tenantId, id);
+    return prisma.resident.update({ where: { id }, data: { profilePhoto: null }, select: { id: true, profilePhoto: true } });
   }
 
   async transfer(tenantId, id, toBedId, reason) {

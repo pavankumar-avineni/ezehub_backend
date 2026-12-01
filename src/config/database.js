@@ -56,6 +56,20 @@ export const coerceArgs = (modelName, args) => {
   return Object.fromEntries(Object.entries(args).map(([k, v]) => [k, coerceNode(modelName, v)]));
 };
 
+/**
+ * Pages must not overlap or skip rows. Many rows share the same createdAt (bulk inserts), so the database may
+ * order them differently on each request. Every paginated findMany therefore gets the id as a last sort key.
+ */
+export const withStableOrder = (modelName, args) => {
+  if (!isPlain(args) || (args.take === undefined && args.skip === undefined)) return args;
+  if (!modelFields.get(modelName)?.has('id')) return args;
+  const list = args.orderBy === undefined ? [] : Array.isArray(args.orderBy) ? args.orderBy : [args.orderBy];
+  if (list.some((o) => isPlain(o) && 'id' in o)) return args;
+  const first = list.find(isPlain);
+  const direction = first ? Object.values(first).find((v) => v === 'asc' || v === 'desc') || 'desc' : 'desc';
+  return { ...args, orderBy: [...list, { id: direction }] };
+};
+
 export const bigIntsToNumbers = (v) => {
   if (typeof v === 'bigint') return Number(v);
   if (Array.isArray(v)) return v.map(bigIntsToNumbers);
@@ -73,8 +87,9 @@ const prisma = base.$extends({
   name: 'numeric-ids',
   query: {
     $allModels: {
-      async $allOperations({ model, args, query }) {
-        return bigIntsToNumbers(await query(coerceArgs(model, args)));
+      async $allOperations({ model, operation, args, query }) {
+        const coerced = coerceArgs(model, args);
+        return bigIntsToNumbers(await query(operation === 'findMany' ? withStableOrder(model, coerced) : coerced));
       },
     },
     async $queryRaw({ args, query }) {

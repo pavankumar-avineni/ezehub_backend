@@ -13,6 +13,7 @@ import prisma from '../config/database.js';
 import { hashPassword } from '../utils/password.js';
 import { NotFoundError, ValidationError, ForbiddenError, ConflictError } from '../utils/errors.js';
 import { successResponse, paginatedResponse, generateReceiptNumber } from '../utils/response.js';
+import { findPage } from '../utils/paginate.js';
 
 const wrap = (fn) => async (req, res, next) => {
   try { await fn(req, res, next); } catch (error) { next(error); }
@@ -153,6 +154,14 @@ export const updateResident = wrap(async (req, res) => {
   successResponse(res, resident, 'Resident updated');
 });
 
+export const uploadResidentPhoto = wrap(async (req, res) => {
+  successResponse(res, await residentService.setPhoto(req.tenantId, req.params.id, req.file), 'Photo updated');
+});
+
+export const removeResidentPhoto = wrap(async (req, res) => {
+  successResponse(res, await residentService.removePhoto(req.tenantId, req.params.id), 'Photo removed');
+});
+
 export const transferResident = wrap(async (req, res) => {
   const resident = await residentService.transfer(req.tenantId, req.params.id, req.body.toBedId, req.body.reason);
   successResponse(res, resident, 'Resident transferred');
@@ -244,15 +253,15 @@ export const getOutstandingBalance = wrap(async (req, res) => {
 
 // Payment Proof Management (Resident → Tenant flow)
 export const getPendingPaymentProofs = wrap(async (req, res) => {
-  const payments = await prisma.payment.findMany({
+  const { items, pagination } = await findPage(prisma.payment, {
     where: { tenantId: req.tenantId, status: 'PENDING' },
     orderBy: { createdAt: 'desc' },
     include: {
       resident: { select: { id: true, firstName: true, lastName: true, phone: true } },
       rentCharge: { select: { id: true, month: true, year: true, totalAmount: true, paidAmount: true } },
     },
-  });
-  successResponse(res, payments);
+  }, req.query);
+  paginatedResponse(res, items, pagination);
 });
 
 export const confirmResidentPayment = wrap(async (req, res) => {
@@ -526,8 +535,8 @@ export const createNotification = wrap(async (req, res) => {
 });
 
 export const getNotifications = wrap(async (req, res) => {
-  const result = await notificationService.findAll(req.user.id, req.query);
-  successResponse(res, result);
+  const { notifications, unreadCount, pagination } = await notificationService.findAll(req.user.id, req.query);
+  paginatedResponse(res, notifications, pagination, 'Success', { unreadCount });
 });
 
 export const markNotificationRead = wrap(async (req, res) => {

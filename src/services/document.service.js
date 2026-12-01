@@ -71,31 +71,31 @@ class NotificationService {
     });
   }
 
-  async findAll(userId, query) {
+  async findAll(userId, query, userType = 'TENANT') {
     const { page, limit, skip } = parsePagination(query);
-    const where = { userId };
+    const where = { userId, userType };
     if (query.status) where.status = query.status;
     if (query.channel) where.channel = query.channel;
 
     const [notifications, total, unreadCount] = await Promise.all([
       prisma.notification.findMany({ where, skip, take: limit, orderBy: { createdAt: 'desc' } }),
       prisma.notification.count({ where }),
-      prisma.notification.count({ where: { userId, readAt: null } }),
+      prisma.notification.count({ where: { userId, userType, readAt: null } }),
     ]);
 
     return { notifications, unreadCount, pagination: { page, limit, total } };
   }
 
-  async markAsRead(id, userId) {
+  async markAsRead(id, userId, userType = 'TENANT') {
     return prisma.notification.updateMany({
-      where: { id, userId },
+      where: { id, userId, userType },
       data: { readAt: new Date(), status: 'READ' },
     });
   }
 
-  async markAllAsRead(userId) {
+  async markAllAsRead(userId, userType = 'TENANT') {
     return prisma.notification.updateMany({
-      where: { userId, readAt: null },
+      where: { userId, userType, readAt: null },
       data: { readAt: new Date(), status: 'READ' },
     });
   }

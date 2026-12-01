@@ -1,4 +1,5 @@
 import prisma from '../config/database.js';
+import { findPage } from '../utils/paginate.js';
 import config from '../config/index.js';
 import { NotFoundError, ForbiddenError, ValidationError, ConflictError } from '../utils/errors.js';
 import { BILLING_DEFAULTS } from '../constants/index.js';
@@ -98,12 +99,12 @@ class SubscriptionService {
   }
 
   // Get all invoices for a tenant
-  async getInvoices(tenantId) {
-    return prisma.billingInvoice.findMany({
+  async getInvoices(tenantId, query = {}) {
+    return findPage(prisma.billingInvoice, {
       where: { tenantId },
       orderBy: { createdAt: 'desc' },
       include: { tenant: { select: { name: true } } },
-    });
+    }, query);
   }
 
   // Get single invoice

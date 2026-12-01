@@ -5,19 +5,20 @@ export const successResponse = (res, data = null, message = 'Success', statusCod
   return res.status(statusCode).json(response);
 };
 
-export const paginatedResponse = (res, data, pagination, message = 'Success') => {
+export const paginatedResponse = (res, data, pagination, message = 'Success', extraMeta = null) => {
   return res.status(200).json({
     success: true,
     message,
     data,
     meta: {
+      ...(extraMeta || {}),
       pagination: {
         page: pagination.page,
         limit: pagination.limit,
         total: pagination.total,
         totalPages: Math.ceil(pagination.total / pagination.limit),
         hasNext: pagination.page * pagination.limit < pagination.total,
-        hasPrev: pagination.page > 1,
+        hasPrev: pagination.page > 1 && pagination.total > 0,
       },
     },
   });
@@ -30,8 +31,9 @@ export const errorResponse = (res, message = 'Internal Server Error', statusCode
 };
 
 export const parsePagination = (query) => {
-  const page = Math.max(1, parseInt(query.page) || 1);
-  const limit = Math.min(100, Math.max(1, parseInt(query.limit) || 20));
+  // Capped so (page - 1) * limit always fits the database OFFSET.
+  const page = Math.min(1000000, Math.max(1, parseInt(query.page, 10) || 1));
+  const limit = Math.min(100, Math.max(1, parseInt(query.limit, 10) || 20));
   const skip = (page - 1) * limit;
   return { page, limit, skip };
 };

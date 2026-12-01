@@ -1,4 +1,5 @@
 import prisma from '../config/database.js';
+import { findPage } from '../utils/paginate.js';
 import { hashPassword } from '../utils/password.js';
 import { NotFoundError, ConflictError, ValidationError } from '../utils/errors.js';
 import { tenantScopeWhere } from '../middleware/platformAccess.js';
@@ -239,11 +240,11 @@ class TenantService {
     return { requested: ids.length, changed: changing.length, unchanged: ids.length - changing.length, tenants: changing.map((t) => ({ id: t.id, name: t.name })) };
   }
 
-  async getAssignmentHistory(tenantId) {
+  async getAssignmentHistory(tenantId, query = {}) {
     await this.findById(tenantId);
-    const rows = await prisma.tenantAssignmentHistory.findMany({ where: { tenantId }, orderBy: { createdAt: 'desc' }, take: 100 });
+    const { items: rows, pagination } = await findPage(prisma.tenantAssignmentHistory, { where: { tenantId }, orderBy: { createdAt: 'desc' } }, query);
     const people = await this._peopleMap(rows.flatMap((r) => [r.fromUserId, r.toUserId, r.assignedById]));
-    return rows.map((r) => ({
+    const items = rows.map((r) => ({
       id: r.id,
       createdAt: r.createdAt,
       reason: r.reason,
@@ -251,6 +252,7 @@ class TenantService {
       to: r.toUserId ? (people.get(r.toUserId) || { id: r.toUserId }) : null,
       assignedBy: r.assignedById ? (people.get(r.assignedById) || { id: r.assignedById }) : null,
     }));
+    return { items, pagination };
   }
 
   _withBilling(tenant, beds, features = []) {

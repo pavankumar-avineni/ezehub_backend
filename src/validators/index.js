@@ -12,10 +12,18 @@ export const idSchema = z.preprocess(
   z.number({ invalid_type_error: 'Invalid id', required_error: 'Id is required' }).int('Invalid id').positive('Invalid id').safe('Invalid id'),
 );
 
+/** ?page=1,2,3... and ?limit=1..100 (default 20). Anything else is a 400 instead of being silently replaced. */
+export const pageParam = z.string().regex(/^[1-9]\d{0,5}$/, 'page must be a whole number of 1 or more').optional();
+export const limitParam = z
+  .string()
+  .regex(/^[1-9]\d{0,2}$/, 'limit must be a whole number from 1 to 100')
+  .refine((v) => Number(v) <= 100, 'limit must be a whole number from 1 to 100')
+  .optional();
+
 export const paginationSchema = z.object({
   query: z.object({
-    page: z.string().optional(),
-    limit: z.string().optional(),
+    page: pageParam,
+    limit: limitParam,
     search: z.string().optional(),
     sortBy: z.string().optional(),
     sortOrder: z.enum(['asc', 'desc']).optional(),
@@ -355,8 +363,8 @@ export const disposeInventorySchema = z.object({
 
 export const listInventorySchema = z.object({
   query: z.object({
-    page: z.string().optional(),
-    limit: z.string().optional(),
+    page: pageParam,
+    limit: limitParam,
     search: z.string().optional(),
     sortBy: z.string().optional(),
     sortOrder: z.enum(['asc', 'desc']).optional(),
@@ -381,8 +389,8 @@ export const listInventorySchema = z.object({
 export const inventoryHistoryQuerySchema = z.object({
   params: z.object({ id: idSchema }),
   query: z.object({
-    page: z.string().optional(),
-    limit: z.string().optional(),
+    page: pageParam,
+    limit: limitParam,
   }),
 });
 
@@ -449,8 +457,8 @@ export const inventoryServiceLogIdSchema = z.object({
 
 export const listInventoryServiceLogsSchema = z.object({
   query: z.object({
-    page: z.string().optional(),
-    limit: z.string().optional(),
+    page: pageParam,
+    limit: limitParam,
     status: z.enum(['OPEN', 'COMPLETED', 'CANCELLED']).optional(),
     type: z.enum(['REPAIR', 'SERVICE', 'INSPECTION']).optional(),
     buildingId: idSchema.optional(),
@@ -461,8 +469,8 @@ export const listInventoryServiceLogsSchema = z.object({
 export const listItemInventoryServiceLogsSchema = z.object({
   params: z.object({ id: idSchema }),
   query: z.object({
-    page: z.string().optional(),
-    limit: z.string().optional(),
+    page: pageParam,
+    limit: limitParam,
     status: z.enum(['OPEN', 'COMPLETED', 'CANCELLED']).optional(),
     type: z.enum(['REPAIR', 'SERVICE', 'INSPECTION']).optional(),
   }),
@@ -479,8 +487,8 @@ export const createInventoryAuditSchema = z.object({
 
 export const listInventoryAuditsSchema = z.object({
   query: z.object({
-    page: z.string().optional(),
-    limit: z.string().optional(),
+    page: pageParam,
+    limit: limitParam,
     status: z.enum(['IN_PROGRESS', 'COMPLETED', 'CANCELLED']).optional(),
     buildingId: idSchema.optional(),
   }),
@@ -660,8 +668,8 @@ export const updateEmployeeSchema = z.object({
 
 export const listEmployeesSchema = z.object({
   query: z.object({
-    page: z.string().optional(),
-    limit: z.string().optional(),
+    page: pageParam,
+    limit: limitParam,
     search: z.string().optional(),
     sortBy: z.string().optional(),
     sortOrder: z.enum(['asc', 'desc']).optional(),
@@ -697,16 +705,16 @@ export const resetEmployeePasswordSchema = z.object({
 export const employeeTenantsQuerySchema = z.object({
   params: z.object({ id: idSchema }),
   query: z.object({
-    page: z.string().optional(),
-    limit: z.string().optional(),
+    page: pageParam,
+    limit: limitParam,
     relation: z.enum(['managed', 'created', 'all']).default('managed'),
   }),
 });
 
 export const activityQuerySchema = z.object({
   query: z.object({
-    page: z.string().optional(),
-    limit: z.string().optional(),
+    page: pageParam,
+    limit: limitParam,
     actorId: idSchema.optional(),
     tenantId: idSchema.optional(),
     entity: z.string().max(50).optional(),
@@ -725,8 +733,8 @@ export const employeeActivityQuerySchema = z.object({
 
 export const loginHistoryQuerySchema = z.object({
   query: z.object({
-    page: z.string().optional(),
-    limit: z.string().optional(),
+    page: pageParam,
+    limit: limitParam,
     userId: idSchema.optional(),
     success: z.enum(['true', 'false']).transform((v) => v === 'true').optional(),
     from: dateString.optional(),
@@ -741,8 +749,8 @@ export const employeeLoginHistoryQuerySchema = z.object({
 
 export const listPlatformTenantsSchema = z.object({
   query: z.object({
-    page: z.string().optional(),
-    limit: z.string().optional(),
+    page: pageParam,
+    limit: limitParam,
     search: z.string().optional(),
     sortBy: z.string().optional(),
     sortOrder: z.enum(['asc', 'desc']).optional(),
@@ -819,6 +827,18 @@ export const updateBillingSettingsSchema = z.object({
   ),
 });
 
+/** Lists of one tenant's records: /…/:tenantId plus ?page & ?limit. */
+export const tenantListSchema = z.object({
+  params: z.object({ tenantId: idSchema }),
+  query: z.object({ page: pageParam, limit: limitParam }),
+});
+
+/** Lists under /…/:id plus ?page & ?limit. */
+export const idListSchema = z.object({
+  params: z.object({ id: idSchema }),
+  query: z.object({ page: pageParam, limit: limitParam }),
+});
+
 export const tenantIdParamSchema = z.object({
   params: z.object({ tenantId: idSchema }),
 });
@@ -888,8 +908,8 @@ export const setTenantFeaturePriceSchema = z.object({
 
 export const featureHistoryQuerySchema = z.object({
   query: z.object({
-    page: z.string().optional(),
-    limit: z.string().optional(),
+    page: pageParam,
+    limit: limitParam,
     tenantId: idSchema.optional(),
     featureCode: featureCodeParam.optional(),
     scope: z.enum(['catalog']).optional(),
@@ -1016,8 +1036,8 @@ const complaintCodeField = z.string().trim().min(1).max(60);
 
 export const listComplaintsSchema = z.object({
   query: z.object({
-    page: z.string().optional(),
-    limit: z.string().optional(),
+    page: pageParam,
+    limit: limitParam,
     status: z.string().max(200).optional()
       .refine((v) => !v || v.split(',').every((s) => COMPLAINT_STATUS_CODES.includes(s.trim().toUpperCase())), {
         message: `status must be one or more of: ${COMPLAINT_STATUS_CODES.join(', ')} (comma separated)`,
@@ -1072,7 +1092,7 @@ export const presignComplaintAttachmentSchema = z.object({
 
 export const listComplaintCommentsSchema = z.object({
   params: complaintId,
-  query: z.object({ page: z.string().optional(), limit: z.string().optional() }),
+  query: z.object({ page: pageParam, limit: limitParam }),
 });
 
 export const addComplaintCommentSchema = z.object({
