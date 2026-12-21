@@ -44,6 +44,63 @@ export const listRegisteredRoutes = () => {
   return routes;
 };
 
+// ── id types ──────────────────────────────────────────────────────────
+// Every database id is an integer (BigInt columns), so any request field named `id`, `xxxId` or `xxxIds`
+// is documented as int64. These fields are string codes or references instead, so they stay strings:
+//   categoryId / subCategoryId  complaint category codes (e.g. PLUMBING)
+//   transactionId               payment reference from the bank / UPI app
+//   entityId                    audit and document references (String columns)
+const STRING_ID_FIELDS = new Set(['categoryId', 'subCategoryId', 'transactionId', 'entityId']);
+const isIdField = (name) => /^id$|Id$|Ids$/.test(name) && !STRING_ID_FIELDS.has(name);
+
+const INT64 = { type: 'integer', format: 'int64' };
+const keepMeta = (def) => ({ ...INT64, ...(def?.description && { description: def.description }), ...(def?.nullable && { nullable: true }) });
+// zod renders idSchema as an integer between -(2^53-1) and 2^53-1; show it as a plain int64 instead.
+const isSafeRangeInt = (def) => def?.type === 'integer' && def.minimum === -9007199254740991 && def.maximum === 9007199254740991;
+const isPlainString = (def) => def?.type === 'string' && !def.format && !def.enum;
+
+const fixIdDef = (def) => {
+  if (isSafeRangeInt(def) || isPlainString(def)) return keepMeta(def);
+  if (def?.type === 'array' && (isPlainString(def.items) || isSafeRangeInt(def.items))) return { ...def, items: INT64 };
+  return def;
+};
+
+const normalizeSchema = (node) => {
+  if (!node || typeof node !== 'object') return;
+  if (node.properties) {
+    for (const [name, def] of Object.entries(node.properties)) {
+      if (isIdField(name)) node.properties[name] = fixIdDef(def);
+      else if (isSafeRangeInt(def)) node.properties[name] = keepMeta(def);
+      normalizeSchema(node.properties[name]);
+    }
+  }
+  if (node.items) {
+    if (isSafeRangeInt(node.items)) node.items = keepMeta(node.items);
+    normalizeSchema(node.items);
+  }
+  ['oneOf', 'anyOf', 'allOf'].forEach((key) => node[key]?.forEach(normalizeSchema));
+};
+
+const normalizeParameters = (parameters = []) => {
+  for (const param of parameters) {
+    if (!param?.schema || param.in === 'header') continue;
+    if (isIdField(param.name)) param.schema = fixIdDef(param.schema);
+    else if (isSafeRangeInt(param.schema)) param.schema = keepMeta(param.schema);
+  }
+};
+
+/** Request side only (bodies and parameters). Response schemas are left as written. */
+const normalizeIdTypes = (spec) => {
+  for (const pathItem of Object.values(spec.paths || {})) {
+    normalizeParameters(pathItem.parameters);
+    for (const operation of Object.values(pathItem)) {
+      if (!operation || typeof operation !== 'object' || !operation.responses) continue;
+      normalizeParameters(operation.parameters);
+      for (const content of Object.values(operation.requestBody?.content || {})) normalizeSchema(content.schema);
+    }
+  }
+};
+
 export const syncSpecWithRoutes = (spec) => {
   const undocumented = [];
 
@@ -94,6 +151,7 @@ export const syncSpecWithRoutes = (spec) => {
     }
   }
 
+  normalizeIdTypes(spec);
   deriveUpdateBodies(spec);
 
   return { undocumented };

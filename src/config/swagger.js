@@ -1017,6 +1017,16 @@ const buildComplaintPaths = (prefix, tag, { staff }) => {
     },
   };
 
+  // The same handler is registered under a hyphenated path too; document it so it is listed and callable from the docs.
+  const duplicateCheck = paths[`${prefix}/checkduplicate`].post;
+  paths[`${prefix}/check-duplicate`] = {
+    post: {
+      ...duplicateCheck,
+      summary: `${duplicateCheck.summary} (hyphenated alias)`,
+      description: `Alias of \`${prefix}/checkduplicate\`, identical behaviour. ${duplicateCheck.description}`,
+    },
+  };
+
   // Staff actions are only documented on the shared mount (on the resident mount they answer 403).
   if (!staff) {
     delete paths[`${prefix}/{id}/assign`];
@@ -1081,6 +1091,89 @@ const profilePaths = {
   },
 };
 
+// ─── Resident profile photo (staff side) ─────────────────────────────
+const residentPhotoResult = {
+  type: 'object',
+  properties: { id: { type: 'integer', format: 'int64' }, profilePhoto: { type: 'string', format: 'uri', nullable: true } },
+};
+const residentPhotoPaths = {
+  '/tenant/residents/{id}/photo': {
+    post: {
+      tags: ['Tenant - Residents'], summary: 'Upload or replace a resident profile photo',
+      description: `${perm('residents:update')} Send the image as \`multipart/form-data\` in the \`file\` field (JPEG, PNG, WebP or GIF, max 10 MB). The previous photo is replaced.`,
+      parameters: idPathParams,
+      requestBody: { required: true, content: { 'multipart/form-data': { schema: { type: 'object', required: ['file'], properties: { file: { type: 'string', format: 'binary', description: 'Image file' } } } } } },
+      responses: {
+        200: envelope(residentPhotoResult, 'Photo updated'),
+        401: { description: 'Not signed in' },
+        403: { description: 'Missing the residents:update permission' },
+        404: { description: 'Resident not found' },
+        422: { description: 'No file sent, or the file is not an image' },
+      },
+    },
+    delete: {
+      tags: ['Tenant - Residents'], summary: 'Remove a resident profile photo',
+      description: perm('residents:update'),
+      parameters: idPathParams,
+      responses: {
+        200: envelope(residentPhotoResult, 'Photo removed (`profilePhoto` is null)'),
+        401: { description: 'Not signed in' },
+        403: { description: 'Missing the residents:update permission' },
+        404: { description: 'Resident not found' },
+      },
+    },
+  },
+};
+
+// ─── Health checks (public) ──────────────────────────────────────────
+// `/health` lives under the API base. The others are mounted at the server root, so they
+// carry their own server URL.
+const HEALTH = 'Health';
+const rootServers = [{ url: `http://localhost:${config.port}`, description: 'Server root (outside /api/v1)' }];
+const healthChecks = {
+  type: 'object',
+  properties: {
+    database: { type: 'string', enum: ['up', 'down'] },
+    redis: { type: 'string', enum: ['up', 'down', 'disabled'], description: 'disabled when Redis is not configured' },
+  },
+};
+const healthPaths = {
+  '/health': {
+    get: {
+      tags: [HEALTH], summary: 'API is running', security: [],
+      description: 'Public. Does not touch the database.',
+      responses: { 200: { description: 'Running', content: { 'application/json': { schema: { type: 'object', properties: { success: { type: 'boolean' }, message: { type: 'string' }, timestamp: { type: 'string', format: 'date-time' } } } } } } },
+    },
+  },
+  '/': {
+    servers: rootServers,
+    get: {
+      tags: [HEALTH], summary: 'Service banner', security: [],
+      description: 'Public. Returns the environment, API version and the docs path.',
+      responses: { 200: { description: 'Service information', content: { 'application/json': { schema: { type: 'object', properties: { success: { type: 'boolean' }, message: { type: 'string' }, environment: { type: 'string' }, version: { type: 'string' }, documentation: { type: 'string' } } } } } } },
+    },
+  },
+  '/api/health/live': {
+    servers: rootServers,
+    get: {
+      tags: [HEALTH], summary: 'Liveness probe', security: [],
+      description: 'Public. Cheap check that the process is up. Never touches the database or Redis.',
+      responses: { 200: { description: 'Alive', content: { 'application/json': { schema: { type: 'object', properties: { success: { type: 'boolean' }, status: { type: 'string', example: 'alive' }, timestamp: { type: 'string', format: 'date-time' } } } } } } },
+    },
+  },
+  '/api/health': {
+    servers: rootServers,
+    get: {
+      tags: [HEALTH], summary: 'Readiness probe', security: [],
+      description: 'Public. Pings the database (and Redis when configured). Answers 503 when a dependency is down so load balancers stop sending traffic.',
+      responses: {
+        200: { description: 'Ready', content: { 'application/json': { schema: { type: 'object', properties: { success: { type: 'boolean' }, status: { type: 'string', example: 'OK' }, checks: healthChecks, environment: { type: 'string' }, timestamp: { type: 'string', format: 'date-time' } } } } } },
+        503: { description: 'A dependency is down (`status` is DEGRADED)', content: { 'application/json': { schema: { type: 'object', properties: { success: { type: 'boolean', example: false }, status: { type: 'string', example: 'DEGRADED' }, checks: healthChecks, environment: { type: 'string' }, timestamp: { type: 'string', format: 'date-time' } } } } } },
+      },
+    },
+  },
+};
+
 const options = {
   definition: {
     openapi: '3.1.0',
@@ -1094,6 +1187,7 @@ const options = {
       { url: `http://localhost:${config.port}/api/${config.apiVersion}`, description: 'Development' },
     ],
     tags: [
+      { name: 'Health', description: 'Public service checks: banner, liveness and readiness (database / Redis)' },
       { name: 'Auth', description: 'Authentication — Login, OTP, Token refresh' },
       { name: 'Platform - Tenants', description: 'Platform admin tenant management' },
       { name: 'Platform - Employees', description: 'Your own team: employee records, org chart, roles, status, password reset, forced logout, and what each employee owns' },
@@ -1699,6 +1793,8 @@ const options = {
       ...featurePaths,
       ...teamPaths,
       ...residentComplaintPaths,
+      ...residentPhotoPaths,
+      ...healthPaths,
       ...profilePaths,
 
       // ═══════════════════════════════════════════════════════════
